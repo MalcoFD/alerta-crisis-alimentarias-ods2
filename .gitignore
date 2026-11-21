@@ -11,6 +11,7 @@ features_numericas.csv
 PLAN_PROYECTO_ML_ODS2.md
 
 # Generados al ejecutar los notebooks
+artifacts/
 models/*
 !models/.gitkeep
 reports/figures/*
