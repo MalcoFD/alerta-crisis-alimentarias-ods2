@@ -1,0 +1,17 @@
+# Entorno
+.venv/
+__pycache__/
+.ipynb_checkpoints/
+
+# Datos, documentos de referencia e intermedios (no se suben)
+*.zip
+*.pdf
+*.parquet
+features_numericas.csv
+PLAN_PROYECTO_ML_ODS2.md
+
+# Generados al ejecutar los notebooks
+models/*
+!models/.gitkeep
+reports/figures/*
+!reports/figures/.gitkeep
