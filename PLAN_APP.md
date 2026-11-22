@@ -1,5 +1,7 @@
 # Plan · Aplicación y presentación (pasos 7 y 8 del PDF)
 
+> Plan original de corto plazo. El alcance vigente es el pronóstico a 1, 2 y 3 años desde febrero de 2020. Consulta [la ejecución vigente y los ocho pasos](README.md) y [la entrega para AWS](deploy/AWS.md).
+
 **Proyecto:** Alerta temprana de crisis alimentarias por distrito (ODS 2) · **Estado actual:** notebooks 01-06 terminados (datos → modelo final).
 
 Falta **presentar la solución** (paso 7) y **desplegar y monitorear** el modelo (paso 8). Se harán dos aplicaciones sobre los mismos artefactos:

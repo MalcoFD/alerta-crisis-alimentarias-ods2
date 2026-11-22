@@ -1,44 +1,65 @@
-# Alerta temprana de crisis alimentarias · ODS 2 Hambre Cero
+# Alerta temprana de crisis alimentarias · ODS 2
 
-Proyecto de Machine Learning End-to-End: predecir si un distrito estará en **Crisis o peor (IPC ≥ 3)** en la próxima evaluación de FEWS NET (3-4 meses después). Se usan clima satelital, conflicto, precios de alimentos y el historial IPC.
+Pronóstico de IPC 3 o superior por distrito a 1, 2 y 3 años desde la última ronda del dataset, febrero de 2020. El [informe](reports/INFORME.md) presenta el método, las métricas y el alcance de los resultados.
 
-- **Dataset:** *Predicting Food Crises* (World Bank, 2020). 183 596 filas distrito × mes, 1 162 distritos, 21 países, 2007-2020.
-- **Tarea:** clasificación binaria supervisada, con clases desbalanceadas (~14 % de crisis).
-- **Referencias a superar:** persistencia (`IPC actual ≥ 3`) y la proyección experta de FEWS NET.
+## Reproducir los pronósticos
 
-## Cómo empezar
-1. Instalar las dependencias:
-   ```bash
-   python -m venv .venv
-   .venv\Scripts\activate          # Linux/Mac: source .venv/bin/activate
-   pip install -r requirements.txt
-   ```
-2. Descargar `predicting_food_crises_data.zip` desde https://microdata.worldbank.org/catalog/3811/get-microdata (requiere cuenta gratuita) y colocarlo en la **raíz del proyecto**.
-3. Abrir `notebooks/` y ejecutarlos **en orden**. Cada notebook guarda lo que necesita el siguiente.
+Descarga `predicting_food_crises_data.zip` del [catálogo del Banco Mundial](https://microdata.worldbank.org/catalog/3811/get-microdata) y déjalo en la raíz. Usa Python 3.12.
 
-## Notebooks (pasos del PDF «Proyecto End to end ML»)
-| Notebook | Paso |
+```powershell
+py -3.12 -m venv .venv
+.venv/Scripts/python -m pip install -r requirements.txt -r app_streamlit/requirements.txt
+.venv/Scripts/python ejecutar_ml.py
+```
+
+Los notebooks 01–08 siguen la secuencia del curso. El 05 construye los pares anuales, el 06 llama al mismo entrenador que prepara los cuatro artefactos de la app y el 07 genera las métricas y los gráficos desde esos artefactos. El 08 verifica la coherencia de las salidas. Las copias ejecutadas quedan en `artifacts/notebooks_ejecutados/`.
+
+| Paso de la docente | Evidencia |
 |---|---|
-| `01_panorama_general` | 1. Mire el panorama general: problema, tarea de ML, métricas |
-| `02_obtencion_datos` | 2. Obtenga los datos: carga, significado, faltantes, distribuciones, target y split |
-| `03_exploracion_visualizacion` | 3. Descubra y visualice: mapas, correlaciones, combinación de atributos |
-| `04_preparacion_datos` | 4. Prepare los datos: limpieza, imputación, features, OneHot, escalado, Pipeline |
-| `05_modelado` | 5. Seleccione y entrene: baselines, 4 modelos, CV temporal, hold-out |
-| `06_ajuste_evaluacion` | 6. Ajuste: RandomizedSearch, GridSearch, umbral y evaluación final en test |
+| 1. Panorama | Notebook 01 y pestaña **Metodología** |
+| 2. Obtener datos | Notebook 02 y catálogo del Banco Mundial |
+| 3. Explorar | Notebook 03, gráficos de cobertura y distribución |
+| 4. Preparar | Notebook 04, matriz de entradas y pipeline del entrenador |
+| 5. Seleccionar | Notebook 05, pares exactos y cortes temporales |
+| 6. Ajustar y probar | Notebook 06, validación, umbral y prueba anual |
+| 7. Presentar | Notebook 07, informe y pestaña **Evaluación** |
+| 8. Desplegar y supervisar | Notebook 08, disponibilidad de API y evaluación retrospectiva |
 
-Pendiente: 7. Presentar la solución (informe) · 8. Desplegar y monitorear.
+## Abrir el panel
 
-## Estructura
-```
-notebooks/         01 → 06
-models/            modelo final (lo genera el notebook 06)
-reports/figures/   figuras para el informe
-*.zip, *.parquet   datos e intermedios en la raíz (no se suben a git)
+```powershell
+docker compose up -d --build
 ```
 
-## Split temporal (no aleatorio: evita usar el futuro)
-| Split | Rondas | Filas | % crisis |
-|---|---|---|---|
-| train | 2009-07 → 2016-10 | 30 436 | 11,2 % |
-| valid | 2017-02 → 2018-10 | 6 269 | 23,3 % |
-| test  | 2019-02 → 2019-10 | 3 033 | 28,9 % |
+Abre el [panel React](http://127.0.0.1:8080) o la [documentación de la API](http://127.0.0.1:8080/api/docs). La API sirve los tres horizontes en `GET /pronosticos` y valida el artefacto al iniciar.
+
+En Docker, las rutas HTTP llevan el prefijo `/api`. Usa `GET /api/modelo` para ver las métricas, `GET /api/distritos?buscar=Haiti` para consultar distritos y `GET /api/rondas/2020-02/riesgo?horizonte=3` para consultar un horizonte.
+
+Para usar el prototipo Streamlit:
+
+```powershell
+.venv/Scripts/python -m streamlit run app_streamlit/anual.py
+```
+
+Abre [Streamlit](http://127.0.0.1:8501).
+
+
+## Analizar un distrito
+
+Selecciona un distrito en React y abre **Ver pronóstico, señales y fuentes**. La ficha muestra los valores de origen frente a la mediana del país, la sensibilidad al cambiar una sola variable y la comparación histórica con el IPC observado. El escenario acepta valores dentro del rango observado para el país y conserva los demás atributos.
+
+Para habilitar **Chat de explicabilidad con Gemini**, copia [`.env.example`](.env.example) a `.env` en la raíz del repositorio:
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Abre `.env`, escribe tu clave después de `GEMINI_API_KEY=` y aplica la configuración con `docker compose up -d --build`. Git incluye la plantilla y excluye el archivo local `.env`. El modelo predeterminado es `gemini-3.5-flash-lite` y se puede ajustar con `GEMINI_MODEL`.
+
+El chat conserva hasta tres intercambios como contexto para cada consulta. Usa el selector de fuentes externas para habilitar Google Search. El plan de Google determina la cuota disponible. Si Search está limitado, Gemini explica solo los datos del proyecto y la ficha ofrece dos búsquedas manuales.
+
+La consulta busca condiciones observadas en la fecha objetivo y la evaluación publicada más reciente. La evidencia nacional aporta contexto y tiene un alcance distinto al de una evaluación distrital. La fecha de consulta, las fuentes y los resultados del modelo aparecen en la ficha. La búsqueda tampoco cambia las predicciones históricas del modelo.
+
+## Integración y despliegue
+
+[CI](.github/workflows/ci.yml) valida Python, notebooks, métricas, frontend y Compose. El [workflow de publicación](.github/workflows/publicar-aws.yml) usa OIDC y publica imágenes con el SHA del commit. El despliegue de EC2 se realiza según [la guía de AWS](deploy/AWS.md).

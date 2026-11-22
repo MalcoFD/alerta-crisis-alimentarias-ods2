@@ -16,3 +16,10 @@ models/*
 !models/.gitkeep
 reports/figures/*
 !reports/figures/.gitkeep
+
+# Aplicaciones y ejecucion local
+node_modules/
+frontend/dist/
+*.log
+
+.env

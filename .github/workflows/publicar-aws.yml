@@ -1,0 +1,34 @@
+name: Publicar imágenes en Amazon ECR
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  calidad:
+    uses: ./.github/workflows/ci.yml
+  publicar:
+    needs: calidad
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: aws
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ECR_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - name: Construir y publicar imágenes de este commit
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker build -f backend/Dockerfile -t "$REGISTRY/ods2-api:$TAG" .
+          docker build -t "$REGISTRY/ods2-frontend:$TAG" frontend
+          docker push "$REGISTRY/ods2-api:$TAG"
+          docker push "$REGISTRY/ods2-frontend:$TAG"
