@@ -240,6 +240,12 @@ select {
   border-radius: 50%;
   margin-right: 5px;
 }
+.leyenda .marca-alerta {
+  border: 2.5px solid #152b3e;
+}
+.tabla-rondas {
+  overflow-x: auto;
+}
 .distritos,
 .evaluacion,
 [role="alert"] {

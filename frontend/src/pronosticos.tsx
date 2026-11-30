@@ -56,6 +56,7 @@ const formatoUmbral = new Intl.NumberFormat("es-PE", {
   maximumFractionDigits: 3,
 });
 const entero = new Intl.NumberFormat("es-PE");
+const bordeAlerta = "#152b3e";
 const fechaTexto = (iso: string) => fecha.format(new Date(iso));
 const nombre = (d: Distrito) => d.admin_name || d.distrito_id;
 const color = (p: number) =>
@@ -283,6 +284,12 @@ function Explorar({ datos }: { datos: Pronosticos }) {
               </span>
             </div>
           </div>
+          {h.anios === 3 && (
+            <p className="nota-evidencia">
+              Pronóstico exploratorio a tres años. Consulta Evaluación para ver
+              cuántas falsas alertas produjo el modelo en las rondas históricas.
+            </p>
+          )}
           <div className="explorador">
             <section className="panel mapa" aria-labelledby="titulo-mapa">
               <h2 id="titulo-mapa">Mapa de riesgo</h2>
@@ -309,9 +316,10 @@ function Explorar({ datos }: { datos: Pronosticos }) {
                         }
                         pathOptions={{
                           color:
-                            d.distrito_id === distrito
-                              ? "#152b3e"
+                            d.alerta || d.distrito_id === distrito
+                              ? bordeAlerta
                               : color(d.probabilidad),
+                          weight: d.alerta ? 2.5 : 1,
                           fillColor: color(d.probabilidad),
                           fillOpacity: 0.85,
                         }}
@@ -322,13 +330,20 @@ function Explorar({ datos }: { datos: Pronosticos }) {
                     ),
                 )}
               </MapContainer>
-              <div className="leyenda" aria-label="Rangos de probabilidad">
+              <div
+                className="leyenda"
+                aria-label="Rangos de probabilidad y alertas"
+              >
                 {[0, 0.25, 0.5, 0.75].map((p) => (
                   <span key={p}>
                     <i style={{ background: color(p) }} />
                     {porcentaje(p)}–{porcentaje(p + 0.25)}
                   </span>
                 ))}
+                <span>
+                  <i className="marca-alerta" />
+                  Borde oscuro grueso · alerta
+                </span>
               </div>
             </section>
             <aside className="panel distritos">
@@ -389,7 +404,10 @@ function Explorar({ datos }: { datos: Pronosticos }) {
                       >
                         <span>
                           {nombre(d)}
-                          <small>{d.country}</small>
+                          <small>
+                            {d.country}
+                            {d.alerta && " · Alerta"}
+                          </small>
                         </span>
                         <strong>{porcentaje(d.probabilidad)}</strong>
                       </button>
