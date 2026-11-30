@@ -25,6 +25,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 RAIZ = Path(__file__).resolve().parent
 UMBRAL = 0.5
 ESPECIFICIDAD_MINIMA = 0.5
+RONDAS_VALIDACION = 3
 
 
 def candidatos(numericas):
@@ -52,38 +53,45 @@ def candidatos(numericas):
 
 def seleccionar(previo, variables, numericas):
     opciones = dict(candidatos(numericas))
-    fecha = previo.date.max()
-    validacion = previo[previo.date.eq(fecha)]
-    ajuste = previo[previo.objetivo.lt(fecha)]
-    if (
-        len(ajuste) < 100
-        or len(validacion) < 100
-        or any(
-            grupo.crisis.value_counts().reindex([False, True], fill_value=0).min() < 10
+    ventanas = []
+    for fecha in sorted(previo.date.unique(), reverse=True):
+        ajuste = previo[previo.objetivo.lt(fecha)]
+        validacion = previo[previo.date.eq(fecha)]
+        if all(
+            len(grupo) >= 100 and grupo.crisis.value_counts().reindex([False, True], fill_value=0).min() >= 10
             for grupo in (ajuste, validacion)
-        )
-    ):
+        ):
+            ventanas.append((fecha, ajuste, validacion))
+        if len(ventanas) == RONDAS_VALIDACION:
+            break
+    if len(ventanas) < 2:
         return (
             opciones["Gradient Boosting"],
             UMBRAL,
             {
                 "modelo": "Gradient Boosting",
                 "validacion": None,
-                "motivo": "La ronda de validación y su entrenamiento anterior no aportan soporte suficiente por clase.",
+                "motivo": "Hay menos de dos rondas de validación con soporte suficiente por clase.",
             },
         )
 
-    scores = {}
+    ventanas.reverse()
+    etiquetas = pd.concat([validacion.crisis for _, _, validacion in ventanas]).to_numpy()
     probabilidades = {}
     for nombre, modelo in opciones.items():
-        p = modelo.fit(ajuste[variables], ajuste.crisis).predict_proba(validacion[variables])[:, 1]
-        scores[nombre] = average_precision_score(validacion.crisis, p)
-        probabilidades[nombre] = p
+        probabilidades[nombre] = np.concatenate(
+            [
+                clone(modelo).fit(ajuste[variables], ajuste.crisis).predict_proba(validacion[variables])[:, 1]
+                for _, ajuste, validacion in ventanas
+            ]
+        )
+    # El redondeo de punto flotante puede producir un AP apenas mayor a uno.
+    scores = {nombre: min(1.0, average_precision_score(etiquetas, p)) for nombre, p in probabilidades.items()}
     nombre = max(scores, key=scores.get)
-    precision, recall, umbrales = precision_recall_curve(validacion.crisis, probabilidades[nombre])
+    precision, recall, umbrales = precision_recall_curve(etiquetas, probabilidades[nombre])
     denominador = (precision[:-1] + recall[:-1]).clip(min=1e-12)
     f1 = 2 * precision[:-1] * recall[:-1] / denominador
-    negativos = np.sort(probabilidades[nombre][~validacion.crisis.to_numpy()])
+    negativos = np.sort(probabilidades[nombre][~etiquetas])
     especificidad = np.searchsorted(negativos, umbrales, side="left") / len(negativos)
     elegibles = np.flatnonzero(especificidad >= ESPECIFICIDAD_MINIMA)
     mejor = int(elegibles[f1[elegibles].argmax()]) if len(elegibles) else None
@@ -100,10 +108,11 @@ def seleccionar(previo, variables, numericas):
             "modelo": nombre,
             "motivo": motivo,
             "validacion": {
-                "origen": fecha.date().isoformat(),
-                "filas": len(validacion),
-                "ajuste_filas": len(ajuste),
-                "positivos": int(validacion.crisis.sum()),
+                "origen": ventanas[-1][0].date().isoformat(),
+                "origenes": [fecha.date().isoformat() for fecha, _, _ in ventanas],
+                "filas": len(etiquetas),
+                "ajuste_filas": len(ventanas[-1][1]),
+                "positivos": int(etiquetas.sum()),
                 "average_precision": scores,
                 "especificidad": None if mejor is None else float(especificidad[mejor]),
             },
@@ -116,6 +125,20 @@ def contar_confusion(y, pred):
     return dict(zip(("tn", "fp", "fn", "tp"), map(int, (tn, fp, fn, tp))))
 
 
+def metricas_alerta(ronda):
+    crisis = ronda.ipc_objetivo.ge(3)
+    persistencia = ronda.ipc_actual.ge(3)
+    entradas = crisis & ~persistencia
+    return {
+        "matriz": contar_confusion(crisis, ronda.alerta),
+        "matriz_persistencia": contar_confusion(crisis, persistencia),
+        "f1": f1_score(crisis, ronda.alerta, zero_division=0),
+        "f1_persistencia": f1_score(crisis, persistencia, zero_division=0),
+        "crisis_nuevas": int(entradas.sum()),
+        "crisis_nuevas_detectadas": int((entradas & ronda.alerta).sum()),
+    }
+
+
 def particionar(origenes, anios):
     observado = origenes[["admin_code", "date", "ipc_actual"]].rename(
         columns={"date": "objetivo", "ipc_actual": "ipc_objetivo"}
@@ -125,8 +148,36 @@ def particionar(origenes, anios):
     )
     pares["crisis"] = pares.ipc_objetivo.ge(3)
     prueba = pares[pares.objetivo.ge("2019-01-01")]
-    previo = pares[pares.objetivo.lt(prueba.date.min())]
-    return pares, previo, prueba
+    previo_final = pares[pares.objetivo.lt(prueba.date.max())]
+    return pares, previo_final, prueba
+
+
+def evaluar_rondas(pares, prueba, anios, variables, numericas):
+    historico = []
+    resultados = []
+    for fecha, ronda in prueba.groupby("objetivo"):
+        origen = ronda.date.iloc[0]
+        previo = pares[pares.objetivo.lt(origen)]
+        if previo.crisis.nunique() != 2:
+            raise ValueError(f"No hay ambas clases antes de {origen.date()} para {anios} años.")
+        modelo, umbral, seleccion = seleccionar(previo, variables, numericas)
+        modelo.fit(previo[variables], previo.crisis)
+        comparacion = ronda[["admin_code", "date", "objetivo", "ipc_actual", "ipc_objetivo"]].copy()
+        comparacion["anios"] = anios
+        comparacion["probabilidad"] = modelo.predict_proba(ronda[variables])[:, 1]
+        comparacion["alerta"] = comparacion.probabilidad.ge(umbral)
+        historico.append(comparacion)
+        resultados.append(
+            {
+                "origen": origen.date().isoformat(),
+                "objetivo": fecha.date().isoformat(),
+                "ultima_etiqueta_entrenamiento": previo.objetivo.max().date().isoformat(),
+                "umbral": umbral,
+                "filas": len(ronda),
+                **metricas_alerta(comparacion),
+            }
+        )
+    return historico, resultados, modelo, umbral, seleccion
 
 
 def entrenar(origenes, numericas, destino):
@@ -147,38 +198,35 @@ def entrenar(origenes, numericas, destino):
     for anios in (1, 2, 3):
         objetivo = ultima + pd.DateOffset(years=anios)
         pares, previo, prueba = particionar(origenes, anios)
-        if not previo.crisis.nunique() == prueba.crisis.nunique() == 2:
-            raise ValueError(f"No hay suficientes clases observadas para el horizonte de {anios} años.")
-        modelo, umbral, seleccion = seleccionar(previo, variables, numericas)
-        modelo.fit(previo[variables], previo.crisis)
-        estimado = modelo.predict_proba(prueba[variables])[:, 1]
-        comparacion = prueba[["admin_code", "date", "objetivo", "ipc_actual", "ipc_objetivo"]].copy()
-        comparacion["anios"] = anios
-        comparacion["probabilidad"] = estimado
-        historico.append(comparacion)
+        if prueba.empty or prueba.loc[prueba.objetivo.eq(prueba.objetivo.max()), "crisis"].nunique() != 2:
+            raise ValueError(f"No hay suficientes clases para la prueba final de {anios} años.")
+        bloques, rondas, modelo, umbral, seleccion = evaluar_rondas(
+            pares, prueba, anios, variables, numericas
+        )
+        historico.extend(bloques)
+        final = bloques[-1]
+        prueba = prueba.loc[final.index]
+        estimado = final.probabilidad
         persistencia = prueba.ipc_actual.ge(3)
-        alerta = estimado >= umbral
-        comparacion["alerta"] = alerta
+        alerta = final.alerta
         entradas = ~persistencia
         evaluacion = {
             "filas": len(prueba),
             "positivos": int(prueba.crisis.sum()),
             "primera_fecha_origen": prueba.date.min().date().isoformat(),
             "ultima_etiqueta_entrenamiento": previo.objetivo.max().date().isoformat(),
-            "matriz": contar_confusion(prueba.crisis, alerta),
-            "matriz_persistencia": contar_confusion(prueba.crisis, persistencia),
+            **metricas_alerta(final),
+            "rondas": rondas,
             "recall_persistencia": recall_score(prueba.crisis, persistencia),
             "curva_pr": [],
             "seleccion": seleccion,
             "entrenamiento_filas": len(previo),
             "primera_fecha_objetivo": prueba.objetivo.min().date().isoformat(),
             "ultima_fecha_objetivo": prueba.objetivo.max().date().isoformat(),
-            "f1": f1_score(prueba.crisis, alerta),
             "precision": precision_score(prueba.crisis, alerta, zero_division=0),
             "recall": recall_score(prueba.crisis, alerta, zero_division=0),
             "recall_entradas": recall_score(prueba.crisis[entradas], alerta[entradas], zero_division=0),
-            "average_precision": average_precision_score(prueba.crisis, estimado),
-            "f1_persistencia": f1_score(prueba.crisis, persistencia),
+            "average_precision": min(1.0, average_precision_score(prueba.crisis, estimado)),
         }
         p, r, _ = precision_recall_curve(prueba.crisis, estimado)
         indices = sorted({round(i * (len(p) - 1) / 100) for i in range(101)})

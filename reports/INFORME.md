@@ -14,41 +14,36 @@ Los notebooks 02–04 cubren descripción, faltantes, cobertura geográfica, dis
 
 ## 4. Algoritmos y ajuste
 
-Se comparan regresión logística balanceada, Gradient Boosting y una variante de Gradient Boosting balanceada. Por horizonte, la prueba contiene objetivos entre 2019 y febrero de 2020. El entrenamiento de evaluación usa etiquetas anteriores al primer origen de prueba. Dentro de ese bloque anterior, la última ronda elegible se reserva para validación y el ajuste de los candidatos usa etiquetas anteriores a su origen.
+Se comparan regresión logística balanceada, Gradient Boosting y Gradient Boosting balanceado. Para cada horizonte se reconstruye el pronóstico de cada ronda objetivo desde 2019. El entrenamiento usa etiquetas disponibles estrictamente antes de la fecha de origen de esa ronda.
 
-Se selecciona la mayor Average Precision en validación. El umbral maximiza F1 entre los valores con al menos 50 % de especificidad en validación. Esta restricción se incorporó al revisar el comportamiento del primer ajuste, que alertaba a todos los distritos a tres años. El bloque de prueba se reutilizó para esta revisión y debe interpretarse como evidencia retrospectiva. El umbral y la especificidad observada en validación pueden generalizar mal a otras rondas.
-
-| Años | Modelo seleccionado | Origen de validación | Pares de validación |
-|---:|---|---|---:|
-| 1 | Gradient Boosting | 2016-10-01 | 1136 |
-| 2 | Gradient Boosting balanceado | 2014-10-01 | 1111 |
-| 3 | Gradient Boosting balanceado | 2012-10-01 | 1043 |
+Se seleccionan hasta tres rondas de validación elegibles. En cada una se entrena un modelo con etiquetas anteriores a su origen y se predice para esa ronda. Se reúnen esas predicciones para comparar los modelos por Average Precision y elegir un umbral que maximice F1 con al menos 50 % de especificidad. Si hay menos de dos rondas con suficientes casos de ambas clases, se usa Gradient Boosting con umbral 0,50.
 
 ## 5. Validación y resultados
 
-| Años | Pares de prueba | Umbral | Average Precision | F1 modelo | F1 persistencia | Recall de entradas | Alertas finales de 1.012 |
-|---:|---:|---:|---:|---:|---:|---:|---:|
-| 1 | 4042 | 11,0655 % | 0,8173 | 0,6767 | 0,7492 | 0,5235 | 447 |
-| 2 | 3962 | 9,1331 % | 0,6984 | 0,5862 | 0,6931 | 0,7535 | 694 |
-| 3 | 3904 | 0,0472 % | 0,4481 | 0,4257 | 0,6418 | 1,0000 | 1012 |
+Febrero de 2020 es la prueba final de cada horizonte. Su IPC observado queda fuera de la selección del modelo, del umbral y del entrenamiento que generó esa predicción. La versión anterior ya había consultado ese periodo, por lo que esta evaluación sigue siendo retrospectiva.
 
-Persistencia usa IPC de origen ≥ 3. El recall de entradas se calcula entre los distritos que partían de IPC menor que 3. Las alertas finales se obtienen al reajustar cada modelo con todos los pares observados y estimar desde febrero de 2020. El ZIP carece de IPC observado en los objetivos finales.
+El notebook 07 y la pestaña **Evaluación** muestran las métricas de la corrida y una tabla por fecha objetivo. Se reporta el F1 del modelo y de persistencia, las falsas alertas de ambos y las crisis nuevas detectadas por el modelo. Persistencia predice crisis si el IPC de origen fue 3 o superior. Una crisis nueva ocurre cuando el distrito parte de IPC menor que 3 y llega a 3 o más. Por construcción, persistencia no detecta esos cambios.
 
-| Años | Referencia | Crisis detectadas | Falsas alertas | Crisis omitidas | Sin crisis, sin alerta |
-|---:|---|---:|---:|---:|---:|
-| 1 | Modelo | 964 | 746 | 175 | 2157 |
-| 1 | Persistencia | 799 | 195 | 340 | 2708 |
-| 2 | Modelo | 957 | 1240 | 111 | 1654 |
-| 2 | Persistencia | 707 | 265 | 361 | 2629 |
-| 3 | Modelo | 1055 | 2847 | 0 | 2 |
-| 3 | Persistencia | 611 | 238 | 444 | 2611 |
+Resultados de una corrida reproducida con el dataset original y las versiones fijadas en el repositorio. Las métricas de prueba corresponden a febrero de 2020.
+
+| Horizonte | Casos | F1 modelo | F1 persistencia | Crisis nuevas detectadas | Falsas alertas del modelo | Falsas alertas de persistencia |
+|---|---:|---:|---:|---:|---:|---:|
+| 1 año | 1.011 | 0,798 | 0,806 | 6 de 45 | 54 | 55 |
+| 2 años | 1.010 | 0,613 | 0,726 | 25 de 73 | 171 | 62 |
+| 3 años | 935 | 0,406 | 0,577 | 56 de 75 | 457 | 88 |
+
+Después de evaluar, se reajusta el modelo final con todos los pares observados de su horizonte y se mantiene el umbral elegido en validación. Los pronósticos resultantes parten de febrero de 2020 y apuntan a febrero de 2021, 2022 y 2023. El dataset no contiene el IPC observado de esos objetivos.
 
 ## 6. Presentación y operación
 
-El notebook 07 y la pestaña Evaluación leen el mismo artefacto. El panel también muestra la metodología, la serie de cobertura exploratoria y, en cada ficha, la comparación retrospectiva con IPC observado. La simulación cambia entradas hipotéticas y la explicación de Gemini añade contexto según disponibilidad. Las verificaciones del notebook 08 comprueban la coherencia de métricas y alertas. La API informa disponibilidad y el prototipo muestra seguimiento retrospectivo. El monitoreo de desempeño con datos nuevos requiere etiquetas comparables.
+El notebook 07 y la pestaña **Evaluación** leen el mismo artefacto. El mapa usa color para el rango de riesgo y un borde oscuro grueso para las alertas. El horizonte a tres años se presenta como exploratorio. La ficha distrital compara los pronósticos históricos con el IPC observado. La simulación cambia entradas hipotéticas y Gemini añade contexto cuando está disponible.
+
+El notebook 08 verifica la coherencia de los resultados por ronda. Una prueba de integración genera artefactos con datos sintéticos y consulta pronóstico, ficha y simulación desde la API. Medir el desempeño sobre datos nuevos requiere etiquetas comparables.
 
 ## 7. Conclusión
 
-La persistencia obtuvo el mayor F1 en los tres horizontes. A tres años, el umbral identificó casi todos los casos como crisis, incluidos casi todos los negativos de prueba, y alertó a los 1.012 distritos del pronóstico final. El recall alto de ese horizonte no justifica usarlo para priorizar distritos. Las probabilidades conservan alcance exploratorio y carecen de validación de calibración para 2021–2023.
+En la prueba de febrero de 2020, la persistencia obtuvo mayor F1 en los tres horizontes. A un año, el modelo encontró seis crisis nuevas y tuvo una falsa alerta menos que persistencia. A tres años detectó 56 de las 75 entradas en crisis y produjo 457 falsas alertas. En el pronóstico a tres años desde febrero de 2020, el modelo marcó 783 de 1.012 distritos.
+
+Los umbrales elegidos en validación pueden comportarse de manera distinta en otro periodo o cuando el modelo se reajusta. Los pronósticos de 2021–2023 conservan alcance exploratorio y requieren observaciones externas para verificar su calibración.
 
 El flujo sigue los ocho pasos de *Proyecto End to End ML*. Las *Notas de ML Supervisado* sustentan la separación temporal, evaluación y despliegue. *ML - Métricas* sustenta la lectura de la matriz de confusión. Los materiales de regresión y optimización contextualizan los candidatos y el ajuste. Los materiales de agrupamiento y no supervisado cubren tareas complementarias con objetivos diferentes.

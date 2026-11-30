@@ -13,7 +13,11 @@ jobs:
       - run: pip install -r backend/requirements.txt ruff httpx nbformat
       - run: ruff check --config backend/pyproject.toml backend app_streamlit tests entrenar_anual.py ejecutar_ml.py
       - run: ruff format --config backend/pyproject.toml --check backend app_streamlit tests entrenar_anual.py ejecutar_ml.py
-      - run: python -m unittest discover -s tests -v
+      - name: Pruebas de ML, API y simulación
+        run: python -m unittest discover -s tests -v
+        env:
+          OMP_NUM_THREADS: "2"
+          OPENBLAS_NUM_THREADS: "1"
       - run: python -c "import nbformat; from pathlib import Path; [nbformat.validate(nbformat.read(p, as_version=4)) for p in sorted(Path('notebooks').glob('*.ipynb'))]"
   frontend:
     runs-on: ubuntu-latest

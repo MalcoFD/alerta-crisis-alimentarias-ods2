@@ -21,6 +21,7 @@ class PuntoPR(BaseModel):
 
 class Validacion(BaseModel):
     origen: date
+    origenes: list[date] = Field(default_factory=list)
     filas: int
     ajuste_filas: int
     positivos: int
@@ -34,6 +35,20 @@ class Seleccion(BaseModel):
     validacion: Validacion | None
 
 
+class EvaluacionRonda(BaseModel):
+    origen: date
+    objetivo: date
+    ultima_etiqueta_entrenamiento: date
+    umbral: Probabilidad
+    filas: int
+    matriz: Matriz
+    matriz_persistencia: Matriz
+    f1: Probabilidad
+    f1_persistencia: Probabilidad
+    crisis_nuevas: int
+    crisis_nuevas_detectadas: int
+
+
 class Evaluacion(BaseModel):
     positivos: int | None = None
     primera_fecha_origen: date | None = None
@@ -42,6 +57,7 @@ class Evaluacion(BaseModel):
     matriz_persistencia: Matriz | None = None
     recall_persistencia: Probabilidad | None = None
     curva_pr: list[PuntoPR] = Field(default_factory=list)
+    rondas: list[EvaluacionRonda] = Field(default_factory=list)
     seleccion: Seleccion | None = None
     filas: int
     entrenamiento_filas: int

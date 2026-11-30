@@ -14,6 +14,8 @@ py -3.12 -m venv .venv
 
 Los notebooks 01–08 siguen la secuencia del curso. El 05 construye los pares anuales, el 06 llama al mismo entrenador que prepara los cuatro artefactos de la app y el 07 genera las métricas y los gráficos desde esos artefactos. El 08 verifica la coherencia de las salidas. Las copias ejecutadas quedan en `artifacts/notebooks_ejecutados/`.
 
+Si ya ejecutaste los notebooks 01–05 y conservas `rondas_preparadas.parquet` y `features_numericas.csv`, puedes regenerar los resultados con `python ejecutar_ml.py --desde 6`. Reinicia la API después de regenerar sus artefactos.
+
 | Paso de la docente | Evidencia |
 |---|---|
 | 1. Panorama | Notebook 01 y pestaña **Metodología** |
@@ -32,6 +34,8 @@ docker compose up -d --build
 ```
 
 Abre el [panel React](http://127.0.0.1:8080) o la [documentación de la API](http://127.0.0.1:8080/api/docs). La API sirve los tres horizontes en `GET /pronosticos` y valida el artefacto al iniciar.
+
+En el mapa, un borde oscuro grueso indica que el distrito supera o iguala el umbral de alerta. En **Evaluación** se muestran las rondas históricas y la prueba final por horizonte.
 
 En Docker, las rutas HTTP llevan el prefijo `/api`. Usa `GET /api/modelo` para ver las métricas, `GET /api/distritos?buscar=Haiti` para consultar distritos y `GET /api/rondas/2020-02/riesgo?horizonte=3` para consultar un horizonte.
 
@@ -62,4 +66,4 @@ La consulta busca condiciones observadas en la fecha objetivo y la evaluación p
 
 ## Integración y despliegue
 
-[CI](.github/workflows/ci.yml) valida Python, notebooks, métricas, frontend y Compose. El [workflow de publicación](.github/workflows/publicar-aws.yml) usa OIDC y publica imágenes con el SHA del commit. El despliegue de EC2 se realiza según [la guía de AWS](deploy/AWS.md).
+[CI](.github/workflows/ci.yml) valida Python, notebooks, métricas, frontend y Compose. Una prueba de integración entrena con datos sintéticos y consulta pronóstico, ficha y simulación en la API. El [workflow de publicación](.github/workflows/publicar-aws.yml) usa OIDC y publica imágenes con el SHA del commit. El despliegue de EC2 se realiza según [la guía de AWS](deploy/AWS.md).
