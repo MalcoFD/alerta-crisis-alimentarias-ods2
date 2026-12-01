@@ -454,3 +454,9 @@ meter {
   padding: 8px;
   overflow-wrap: anywhere;
 }
+
+.aviso-chat {
+  border-left: 3px solid #b7791f;
+  padding: 0.35rem 0.6rem;
+  background: rgba(183, 121, 31, 0.1);
+}

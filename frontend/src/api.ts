@@ -1,16 +1,44 @@
 import { useEffect, useState } from "react";
 
+// En local y con Docker la API cuelga de /api (proxy de Vite o de nginx). Al publicar el front
+// aparte, en Amplify, VITE_API_URL apunta al API Gateway, cuyas rutas no llevan el prefijo /api.
+const BASE_API =
+  (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "") || "/api";
+
+/** Error de la API con el estado HTTP (0 si no hubo respuesta) y los segundos de Retry-After. */
+export class ErrorApi extends Error {
+  constructor(
+    mensaje: string,
+    readonly estado = 0,
+    readonly espera = 0,
+    readonly conDetalle = false,
+  ) {
+    super(mensaje);
+    this.name = "ErrorApi";
+  }
+}
+
 export async function pedir<T>(
   ruta: string,
   opciones?: RequestInit,
 ): Promise<T> {
-  const respuesta = await fetch("/api" + ruta, opciones);
+  let respuesta: Response;
+  try {
+    respuesta = await fetch(BASE_API + ruta, opciones);
+  } catch (e) {
+    if ((e as Error).name === "AbortError") throw e;
+    throw new ErrorApi(
+      "No se pudo conectar con el servidor. Revisa tu conexión e inténtalo de nuevo.",
+    );
+  }
   if (!respuesta.ok) {
     const error = await respuesta.json().catch(() => ({}));
-    throw new Error(
-      typeof error.detail === "string"
-        ? error.detail
-        : "No se pudo completar la consulta.",
+    const conDetalle = typeof error.detail === "string";
+    throw new ErrorApi(
+      conDetalle ? error.detail : "No se pudo completar la consulta.",
+      respuesta.status,
+      Number(respuesta.headers.get("Retry-After")) || 0,
+      conDetalle,
     );
   }
   return respuesta.json();

@@ -8,9 +8,18 @@ from pydantic import ValidationError
 
 from .analisis import Analisis, Escenario, Pregunta
 from .config import ARTEFACTOS, ORIGENES
+from .gemini import configurado as chat_configurado
 from .pronosticos import Pronosticos
 
 logger = logging.getLogger(__name__)
+
+
+def ip_cliente(request: Request) -> str:
+    """IP del visitante. Detrás de API Gateway se usa la última entrada de X-Forwarded-For: la añade
+    API Gateway y el cliente no puede falsearla; sin esa cabecera se usa la IP de la conexión."""
+    reenviadas = request.headers.get("x-forwarded-for", "")
+    ultima = reenviadas.split(",")[-1].strip()
+    return ultima or (request.client.host if request.client else "anonimo")
 
 
 def crear_app(ruta=ARTEFACTOS):
@@ -31,7 +40,11 @@ def crear_app(ruta=ARTEFACTOS):
 
     app = FastAPI(title="Pronóstico alimentario anual", lifespan=lifespan)
     app.add_middleware(
-        CORSMiddleware, allow_origins=ORIGENES, allow_methods=["GET", "POST"], allow_headers=["Content-Type"]
+        CORSMiddleware,
+        allow_origins=ORIGENES,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
+        expose_headers=["Retry-After"],
     )
 
     def cargar(request: Request) -> Pronosticos:
@@ -48,6 +61,7 @@ def crear_app(ruta=ARTEFACTOS):
             "estado": "ok",
             "origen": cargar(request).origen,
             "analisis": request.app.state.analisis is not None,
+            "chat": chat_configurado(),
         }
 
     @app.get("/pronosticos", response_model=Pronosticos)
@@ -161,6 +175,7 @@ def crear_app(ruta=ARTEFACTOS):
                 **contexto,
             },
             pregunta=entrada,
+            cliente=ip_cliente(request),
         )
 
     return app

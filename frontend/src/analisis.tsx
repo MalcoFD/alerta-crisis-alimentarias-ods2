@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { pedir, porcentaje, segmento, useApi } from "./api";
+import { ErrorApi, pedir, porcentaje, segmento, useApi } from "./api";
 
 interface Senal {
   variable: string;
@@ -31,6 +31,33 @@ interface Explicacion {
   fecha_consulta: string;
   modelo: string;
   busqueda: boolean;
+  aviso?: string | null;
+  truncada?: boolean;
+}
+
+// API Gateway corta a los 30 s; el servidor responde dentro de ~25 s y el navegador espera 28 s.
+const ESPERA_CHAT_MS = 28_000;
+const AVISO_SIN_BUSQUEDA =
+  "La búsqueda externa no respondió; se respondió solo con los datos del proyecto.";
+
+// Un fallo de la búsqueda externa se puede salvar repitiendo la pregunta sin ella. Los errores con
+// detalle del servidor (sin clave, límite de uso) no mejoran al repetir, y los 429 tampoco.
+function puedeRespaldar(e: unknown) {
+  if ((e as Error).name === "AbortError") return true;
+  return (
+    e instanceof ErrorApi &&
+    e.estado !== 429 &&
+    (e.estado === 502 || e.estado === 504 || !e.conDetalle)
+  );
+}
+
+function mensajeChat(e: unknown) {
+  if ((e as Error).name === "AbortError")
+    return "La consulta tardó demasiado. Inténtalo de nuevo o desactiva las fuentes externas.";
+  const base = (e as Error).message;
+  return e instanceof ErrorApi && e.estado === 429 && e.espera
+    ? `${base} (reintenta en ${e.espera} s)`
+    : base;
 }
 const numero = new Intl.NumberFormat("es-PE", { maximumFractionDigits: 3 });
 const pp = (n: number) => (n > 0 ? "+" : "") + numero.format(n * 100) + " pp";
@@ -57,6 +84,8 @@ function Panel({
   const [buscarWeb, activarBusqueda] = useState(false);
   const [pendiente, enviar] = useState("");
   const [errorChat, fallarChat] = useState("");
+  const salud = useApi<{ chat: boolean }>("/health");
+  const chatDisponible = salud?.datos?.chat !== false;
   const [espera, esperar] = useState<"escenario">();
   const [error, fallar] = useState("");
   async function calcular() {
@@ -82,20 +111,19 @@ function Panel({
       esperar(undefined);
     }
   }
-  async function consultar(texto: string) {
-    const pregunta = texto.trim();
-    if (!pregunta || pendiente) return;
-    enviar(pregunta);
-    fallarChat("");
+  async function preguntarGemini(pregunta: string, buscar: boolean) {
+    const control = new AbortController();
+    const limite = setTimeout(() => control.abort(), ESPERA_CHAT_MS);
     try {
-      const respuesta = await pedir<Explicacion>(
+      return await pedir<Explicacion>(
         ruta + "/explicaciones?horizonte=" + horizonte,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: control.signal,
           body: JSON.stringify({
             pregunta,
-            buscar: buscarWeb,
+            buscar,
             turnos: chat.slice(-3).map((t) => ({
               pregunta: t.pregunta,
               respuesta: t.respuesta.texto,
@@ -103,10 +131,31 @@ function Panel({
           }),
         },
       );
+    } finally {
+      clearTimeout(limite);
+    }
+  }
+  async function consultar(texto: string) {
+    const pregunta = texto.trim();
+    if (!pregunta || pendiente || !chatDisponible) return;
+    enviar(pregunta);
+    fallarChat("");
+    try {
+      let respuesta: Explicacion;
+      try {
+        respuesta = await preguntarGemini(pregunta, buscarWeb);
+      } catch (e) {
+        if (!buscarWeb || !puedeRespaldar(e)) throw e;
+        respuesta = await preguntarGemini(pregunta, false);
+        respuesta = {
+          ...respuesta,
+          aviso: respuesta.aviso ?? AVISO_SIN_BUSQUEDA,
+        };
+      }
       guardarChat([...chat, { pregunta, respuesta }]);
       escribir("");
     } catch (e) {
-      fallarChat((e as Error).message);
+      fallarChat(mensajeChat(e));
       escribir(pregunta);
     } finally {
       enviar("");
@@ -268,7 +317,14 @@ function Panel({
             Pregunta por este distrito y horizonte. Puedes pedir que explique
             una señal o que compare el modelo con persistencia.
           </p>
-          {!chat.length && !pendiente && (
+          {!chatDisponible && (
+            <p role="status" className="aviso-chat">
+              El chat con Gemini está desactivado en este despliegue porque el
+              servidor no tiene configurada la clave. El resto del panel
+              funciona con normalidad.
+            </p>
+          )}
+          {!chat.length && !pendiente && chatDisponible && (
             <button
               type="button"
               onClick={() =>
@@ -292,7 +348,18 @@ function Panel({
                     ? "Con fuentes externas"
                     : "Datos del proyecto"}
                 </p>
+                {respuesta.aviso && (
+                  <p role="note" className="aviso-chat">
+                    {respuesta.aviso}
+                  </p>
+                )}
                 <p className="explicacion-texto">{respuesta.texto}</p>
+                {respuesta.truncada && (
+                  <p role="note" className="aviso-chat">
+                    La respuesta se cortó por longitud. Haz una pregunta más
+                    específica para ver el resto.
+                  </p>
+                )}
                 {respuesta.fuentes.length > 0 && (
                   <ul>
                     {respuesta.fuentes.map((f, i) => (
@@ -307,7 +374,13 @@ function Panel({
               </div>
             ))}
             {pendiente && (
-              <p role="status">Gemini está respondiendo a «{pendiente}»…</p>
+              <p role="status">
+                Gemini está respondiendo a «{pendiente}»
+                {buscarWeb
+                  ? " (con fuentes externas puede tardar hasta 30 s)"
+                  : ""}
+                …
+              </p>
             )}
           </div>
           {errorChat && <p role="alert">{errorChat}</p>}
@@ -325,7 +398,7 @@ function Panel({
                 rows={2}
                 maxLength={500}
                 value={mensaje}
-                disabled={!!pendiente}
+                disabled={!!pendiente || !chatDisponible}
                 onChange={(e) => escribir(e.target.value)}
               />
             </label>
@@ -333,12 +406,15 @@ function Panel({
               <input
                 type="checkbox"
                 checked={buscarWeb}
-                disabled={!!pendiente}
+                disabled={!!pendiente || !chatDisponible}
                 onChange={(e) => activarBusqueda(e.target.checked)}
               />{" "}
               Consultar fuentes externas si están disponibles
             </label>
-            <button type="submit" disabled={!mensaje.trim() || !!pendiente}>
+            <button
+              type="submit"
+              disabled={!mensaje.trim() || !!pendiente || !chatDisponible}
+            >
               Enviar pregunta
             </button>
             {chat.length > 0 && (
