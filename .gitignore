@@ -25,6 +25,7 @@ infra/.terraform/
 
 # Gráficos generados por los notebooks
 reports/figures/
+reports/tablas/
 
 # Guia temporal de despliegue
 PASOS_DESPLIEGUE.md
