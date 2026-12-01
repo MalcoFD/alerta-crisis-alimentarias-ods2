@@ -1,0 +1,103 @@
+name: Desplegar en AWS
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploy-aws
+  cancel-in-progress: false
+env:
+  # Los nombres coinciden con var.name de infra/variables.tf.
+  NOMBRE: ods2
+  RAMA_AMPLIFY: main
+  AWS_REGION: ${{ vars.AWS_REGION || 'us-east-1' }}
+jobs:
+  calidad:
+    uses: ./.github/workflows/ci.yml
+  desplegar:
+    needs: calidad
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - uses: aws-actions/amazon-ecr-login@v2
+        id: ecr
+      - name: Resolver recursos por nombre
+        run: |
+          set -euo pipefail
+          cuenta=$(aws sts get-caller-identity --query Account --output text)
+          api_url=$(aws apigatewayv2 get-apis \
+            --query "Items[?Name=='${NOMBRE}-api'].ApiEndpoint | [0]" --output text)
+          app_id=$(aws amplify list-apps \
+            --query "apps[?name=='${NOMBRE}'].appId | [0]" --output text)
+          for valor in "$api_url" "$app_id"; do
+            if [ -z "$valor" ] || [ "$valor" = "None" ]; then
+              echo "No se encontró la API o la app de Amplify. ¿Se ejecutó terraform apply?" >&2
+              exit 1
+            fi
+          done
+          {
+            echo "BUCKET_ARTEFACTOS=${NOMBRE}-artifacts-${cuenta}"
+            echo "API_URL=$api_url"
+            echo "AMPLIFY_APP_ID=$app_id"
+          } >> "$GITHUB_ENV"
+      - name: Publicar el modelo en S3
+        run: aws s3 sync artifacts "s3://$BUCKET_ARTEFACTOS/artifacts" --delete
+      - name: Construir y publicar la API
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          TAG: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          docker build -f backend/Dockerfile -t "$REGISTRY/$NOMBRE-api:$TAG" -t "$REGISTRY/$NOMBRE-api:latest" .
+          docker push "$REGISTRY/$NOMBRE-api:$TAG"
+          docker push "$REGISTRY/$NOMBRE-api:latest"
+      - name: Desplegar la API en ECS
+        run: |
+          set -euo pipefail
+          aws ecs update-service --cluster "$NOMBRE" --service "$NOMBRE" \
+            --desired-count 1 --force-new-deployment > /dev/null
+          aws ecs wait services-stable --cluster "$NOMBRE" --services "$NOMBRE"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Compilar el frontend con la URL de la API
+        working-directory: frontend
+        env:
+          VITE_API_URL: ${{ env.API_URL }}
+        run: |
+          npm ci
+          npm run build
+      - name: Publicar el frontend en Amplify
+        run: |
+          set -euo pipefail
+          (cd frontend/dist && zip -qr ../../frontend.zip .)
+          despliegue=$(aws amplify create-deployment --app-id "$AMPLIFY_APP_ID" \
+            --branch-name "$RAMA_AMPLIFY" --output json)
+          trabajo=$(echo "$despliegue" | jq -r .jobId)
+          curl -fsS -X PUT -H "Content-Type: application/zip" \
+            --data-binary @frontend.zip "$(echo "$despliegue" | jq -r .zipUploadUrl)"
+          aws amplify start-deployment --app-id "$AMPLIFY_APP_ID" \
+            --branch-name "$RAMA_AMPLIFY" --job-id "$trabajo" > /dev/null
+          for _ in $(seq 1 60); do
+            estado=$(aws amplify get-job --app-id "$AMPLIFY_APP_ID" \
+              --branch-name "$RAMA_AMPLIFY" --job-id "$trabajo" \
+              --query job.summary.status --output text)
+            echo "Amplify: $estado"
+            [ "$estado" = "SUCCEED" ] && exit 0
+            case "$estado" in FAILED|CANCELLED) exit 1 ;; esac
+            sleep 5
+          done
+          echo "Tiempo agotado esperando a Amplify" >&2
+          exit 1

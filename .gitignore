@@ -6,16 +6,8 @@ __pycache__/
 # Datos, documentos de referencia e intermedios (no se suben)
 *.zip
 *.pdf
-*.parquet
-features_numericas.csv
+data/
 PLAN_PROYECTO_ML_ODS2.md
-
-# Generados al ejecutar los notebooks
-artifacts/
-models/*
-!models/.gitkeep
-reports/figures/*
-!reports/figures/.gitkeep
 
 # Aplicaciones y ejecucion local
 node_modules/
@@ -23,3 +15,16 @@ frontend/dist/
 *.log
 
 .env
+
+# Terraform
+infra/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+
+# Gráficos generados por los notebooks
+reports/figures/
+
+# Guia temporal de despliegue
+PASOS_DESPLIEGUE.md

@@ -1,0 +1,8 @@
+# Copia este archivo a terraform.tfvars (ignorado por git) y rellena los valores.
+github_repo = "tu-usuario/tu-repositorio"
+
+# Pon false si tu cuenta de AWS ya tiene el proveedor OIDC de GitHub.
+create_oidc_provider = true
+
+# Opcional: habilita el chat de explicabilidad.
+gemini_api_key = ""
