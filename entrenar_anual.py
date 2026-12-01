@@ -264,6 +264,6 @@ def entrenar(origenes, numericas, destino):
 
 
 if __name__ == "__main__":
-    matriz = pd.read_parquet(RAIZ / "rondas_preparadas.parquet")
-    numericas = pd.read_csv(RAIZ / "features_numericas.csv", header=None)[0].tolist()
+    matriz = pd.read_parquet(RAIZ / "data" / "rondas_preparadas.parquet")
+    numericas = pd.read_csv(RAIZ / "data" / "features_numericas.csv", header=None)[0].tolist()
     entrenar(matriz, numericas, RAIZ / "artifacts")

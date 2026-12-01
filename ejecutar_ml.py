@@ -1,4 +1,4 @@
-"""Ejecuta los notebooks en su directorio y guarda salidas de análisis localmente."""
+"""Ejecuta los notebooks en orden. Sus salidas son los datos de data/, los gráficos de reports/ y el modelo de artifacts/."""
 
 import argparse
 import os
@@ -17,15 +17,12 @@ def main():
     cli.add_argument("--hasta", type=int, default=8)
     args = cli.parse_args()
     raiz = Path(__file__).resolve().parent
-    salida = raiz / "artifacts" / "notebooks_ejecutados"
-    salida.mkdir(parents=True, exist_ok=True)
     for ruta in sorted((raiz / "notebooks").glob("*.ipynb")):
         if not args.desde <= int(ruta.name[:2]) <= args.hasta:
             continue
         print(ruta.name, flush=True)
         nb = nbformat.read(ruta, as_version=4)
         NotebookClient(nb, timeout=3600, kernel_name="python3").execute(cwd=str(ruta.parent))
-        nbformat.write(nb, salida / ruta.name)
 
 
 if __name__ == "__main__":
