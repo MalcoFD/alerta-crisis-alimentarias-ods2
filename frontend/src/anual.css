@@ -456,19 +456,134 @@ meter {
 }
 
 .acceso {
-  max-width: 420px;
-  margin-inline: auto;
+  width: min(100%, 440px);
+  margin: clamp(0px, 5vh, 56px) auto 0;
+  overflow: hidden;
+  border-radius: 14px;
+  box-shadow: 0 18px 45px -22px rgba(21, 43, 62, 0.45);
 }
-.acceso form {
+.acceso header {
   display: grid;
-  gap: 9px;
-  margin-block: 16px 12px;
+  justify-items: center;
+  gap: 10px;
+  padding: 32px 28px 26px;
+  text-align: center;
+  color: #eaf0f2;
+  background: var(--tinta);
+  border-bottom: 3px solid var(--naranja);
 }
-.acceso input,
-.acceso button {
-  min-height: 44px;
-  padding: 8px;
-  border: 1px solid #93acba;
+.acceso header img {
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px rgba(234, 240, 242, 0.22);
+}
+.acceso h1 {
+  font-size: 1.9rem;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+.acceso header p {
+  font-size: 0.875rem;
+  color: #bcd0da;
+}
+.acceso-cuerpo {
+  display: grid;
+  gap: 10px;
+  padding: 26px 28px 28px;
+}
+.acceso label {
+  font-weight: 600;
+}
+.acceso-campo {
+  display: flex;
+  background: white;
+  border: 1px solid #7d9aaa;
+  border-radius: 8px;
+}
+.acceso-campo:focus-within {
+  outline: 3px solid #9b4d1e;
+  outline-offset: 2px;
+}
+.acceso-campo:has([aria-invalid="true"]) {
+  border-color: #a33a1f;
+}
+.acceso-campo input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 0;
+  background: transparent;
+  outline: none;
+}
+.acceso-campo button {
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--borde);
+  border-radius: 0 7px 7px 0;
+  background: transparent;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+.acceso-error {
+  padding: 9px 12px;
+  border-left: 3px solid #a33a1f;
+  border-radius: 4px;
+  background: #fdebe5;
+  color: #7c2a15;
+  font-size: 0.9rem;
+}
+.acceso-entrar {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  margin-top: 4px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--tinta);
+  font-weight: 700;
+}
+.acceso .acceso-entrar {
+  color: white;
+}
+.acceso-entrar:hover:not(:disabled) {
+  background: #23465f;
+}
+.acceso-entrar:disabled {
+  background: #5d7483;
+  cursor: not-allowed;
+}
+.acceso-ayuda {
+  text-align: center;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.acceso-cargando {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  padding-block: 20vh;
+}
+.giro {
+  width: 16px;
+  height: 16px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: giro 0.8s linear infinite;
+}
+@keyframes giro {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .giro {
+    animation-duration: 2.4s;
+  }
 }
 
 .aviso-chat {
