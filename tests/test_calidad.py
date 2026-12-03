@@ -159,7 +159,7 @@ class Calidad(unittest.TestCase):
                     json={
                         "pais": "Perú",
                         "distrito": "Huancavelica",
-                        "valores": {"ipc_actual": 3, "ipc_anterior": 3},
+                        "valores": {"ipc_actual": 3},
                     },
                 ).json()
                 self.assertFalse(nuevo["pais_conocido"])
