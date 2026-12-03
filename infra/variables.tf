@@ -39,6 +39,18 @@ variable "gemini_model" {
   default     = "gemini-3.5-flash-lite"
 }
 
+variable "clave_acceso" {
+  description = "Contraseña compartida del panel y la API. Vacía: acceso libre."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.clave_acceso == "" || can(regex("^[!-~]{12,}$", var.clave_acceso))
+    error_message = "Usa al menos 12 caracteres, sin espacios, tildes ni eñes."
+  }
+}
+
 variable "task_cpu" {
   description = "CPU de la tarea Fargate."
   type        = number

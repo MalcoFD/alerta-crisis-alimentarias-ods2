@@ -4,5 +4,8 @@ github_repo = "tu-usuario/tu-repositorio"
 # Pon false si tu cuenta de AWS ya tiene el proveedor OIDC de GitHub.
 create_oidc_provider = true
 
+# Opcional: contraseña del panel (12 caracteres o más, sin espacios, tildes ni eñes).
+clave_acceso = ""
+
 # Opcional: habilita el chat de explicabilidad.
 gemini_api_key = ""

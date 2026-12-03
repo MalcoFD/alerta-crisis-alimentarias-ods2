@@ -76,6 +76,15 @@ class Limitador:
             cola.append(ahora)
             return 0.0
 
+    def espera(self, clave):
+        """Segundos que faltan para que `clave` tenga cupo, sin registrar ningún evento."""
+        ahora = monotonic()
+        with self.cerrojo:
+            recientes = [t for t in self.eventos.get(clave, ()) if ahora - t < self.ventana]
+        if len(recientes) < self.maximo:
+            return 0.0
+        return max(1.0, self.ventana - (ahora - recientes[0]))
+
 
 class FalloGemini(Exception):
     """Fallo de una llamada. `motivo` alimenta el aviso; `recuperable` permite responder sin búsqueda."""

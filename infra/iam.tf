@@ -20,7 +20,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 }
 
 resource "aws_iam_role_policy" "execution_secreto" {
-  count = local.tiene_gemini ? 1 : 0
+  count = local.tiene_gemini || local.tiene_clave ? 1 : 0
   name  = "leer-secreto"
   role  = aws_iam_role.execution.id
   policy = jsonencode({
@@ -28,7 +28,7 @@ resource "aws_iam_role_policy" "execution_secreto" {
     Statement = [{
       Effect   = "Allow"
       Action   = ["ssm:GetParameters", "ssm:GetParameter"]
-      Resource = aws_ssm_parameter.gemini[0].arn
+      Resource = local.secretos
     }]
   })
 }

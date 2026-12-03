@@ -5,6 +5,21 @@ import { useEffect, useState } from "react";
 const BASE_API =
   (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "") || "/api";
 
+const LLAVE = "clave-acceso";
+export const SIN_ACCESO = "sin-acceso";
+
+/** La contraseña dura lo que la pestaña del navegador. */
+export const guardarClave = (clave: string) =>
+  sessionStorage.setItem(LLAVE, clave);
+
+function conClave(opciones?: RequestInit): RequestInit | undefined {
+  const clave = sessionStorage.getItem(LLAVE);
+  if (!clave) return opciones;
+  const headers = new Headers(opciones?.headers);
+  headers.set("Authorization", "Bearer " + clave);
+  return { ...opciones, headers };
+}
+
 /** Error de la API con el estado HTTP (0 si no hubo respuesta) y los segundos de Retry-After. */
 export class ErrorApi extends Error {
   constructor(
@@ -24,7 +39,7 @@ export async function pedir<T>(
 ): Promise<T> {
   let respuesta: Response;
   try {
-    respuesta = await fetch(BASE_API + ruta, opciones);
+    respuesta = await fetch(BASE_API + ruta, conClave(opciones));
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;
     throw new ErrorApi(
@@ -32,6 +47,7 @@ export async function pedir<T>(
     );
   }
   if (!respuesta.ok) {
+    if (respuesta.status === 401) window.dispatchEvent(new Event(SIN_ACCESO));
     const error = await respuesta.json().catch(() => ({}));
     const conDetalle = typeof error.detail === "string";
     throw new ErrorApi(

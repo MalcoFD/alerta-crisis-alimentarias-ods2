@@ -13,6 +13,8 @@ data "aws_subnets" "default" {
 
 locals {
   tiene_gemini = var.gemini_api_key != ""
+  tiene_clave  = nonsensitive(var.clave_acceso != "")
+  secretos     = concat(aws_ssm_parameter.gemini[*].arn, aws_ssm_parameter.acceso[*].arn)
   # Dos subredes bastan para el ALB y evitan pagar una IP publica por cada zona.
   subnets = slice(sort(data.aws_subnets.default.ids), 0, 2)
 }
@@ -63,6 +65,13 @@ resource "aws_ssm_parameter" "gemini" {
   name  = "/${var.name}/gemini_api_key"
   type  = "SecureString"
   value = var.gemini_api_key
+}
+
+resource "aws_ssm_parameter" "acceso" {
+  count = local.tiene_clave ? 1 : 0
+  name  = "/${var.name}/clave_acceso"
+  type  = "SecureString"
+  value = var.clave_acceso
 }
 
 # ---------- Logs ----------
@@ -136,9 +145,10 @@ resource "aws_ecs_task_definition" "app" {
         { name = "CORS_ORIGINS", value = local.web_url },
         { name = "GEMINI_MODEL", value = var.gemini_model },
       ]
-      secrets = local.tiene_gemini ? [
-        { name = "GEMINI_API_KEY", valueFrom = aws_ssm_parameter.gemini[0].arn },
-      ] : []
+      secrets = concat(
+        [for p in aws_ssm_parameter.gemini : { name = "GEMINI_API_KEY", valueFrom = p.arn }],
+        [for p in aws_ssm_parameter.acceso : { name = "CLAVE_ACCESO", valueFrom = p.arn }],
+      )
       dependsOn = [{ containerName = "init-artifacts", condition = "SUCCESS" }]
       mountPoints = [{
         sourceVolume  = "artifacts"

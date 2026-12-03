@@ -1,13 +1,14 @@
 import logging
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 
+from .acceso import crear_guardia
 from .analisis import Analisis, Escenario, Pregunta
-from .config import ARTEFACTOS, ORIGENES
+from .config import ARTEFACTOS, CLAVE_ACCESO, ORIGENES
 from .gemini import configurado as chat_configurado
 from .pronosticos import Pronosticos
 
@@ -22,7 +23,7 @@ def ip_cliente(request: Request) -> str:
     return ultima or (request.client.host if request.client else "anonimo")
 
 
-def crear_app(ruta=ARTEFACTOS):
+def crear_app(ruta=ARTEFACTOS, clave=CLAVE_ACCESO):
     @asynccontextmanager
     async def lifespan(app):
         try:
@@ -38,12 +39,16 @@ def crear_app(ruta=ARTEFACTOS):
                 logger.exception("No se pudo cargar el analisis distrital")
         yield
 
-    app = FastAPI(title="Pronóstico alimentario anual", lifespan=lifespan)
+    app = FastAPI(
+        title="Pronóstico alimentario anual",
+        lifespan=lifespan,
+        dependencies=[Depends(crear_guardia(clave, ip_cliente))],
+    )
     app.add_middleware(
         CORSMiddleware,
         allow_origins=ORIGENES,
         allow_methods=["GET", "POST"],
-        allow_headers=["Content-Type"],
+        allow_headers=["Authorization", "Content-Type"],
         expose_headers=["Retry-After"],
     )
 
@@ -63,6 +68,10 @@ def crear_app(ruta=ARTEFACTOS):
             "analisis": request.app.state.analisis is not None,
             "chat": chat_configurado(),
         }
+
+    @app.get("/acceso")
+    def acceso():
+        return {"estado": "ok"}
 
     @app.get("/pronosticos", response_model=Pronosticos)
     def pronosticos(request: Request):

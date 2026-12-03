@@ -48,6 +48,10 @@ Para usar el prototipo Streamlit:
 Abre [Streamlit](http://127.0.0.1:8501).
 
 
+## Restringir el acceso
+
+Define `CLAVE_ACCESO` en `.env` (Docker) o `clave_acceso` en `infra/terraform.tfvars` (AWS, mínimo 12 caracteres) para que el panel pida una contraseña compartida. La API exige `Authorization: Bearer <clave>` en las consultas salvo `/health`; la documentación sigue visible y permite autorizarse con el botón **Authorize**. Tras 10 intentos fallidos en un minuto, el visitante debe esperar. Sin contraseña el acceso es libre.
+
 ## Analizar un distrito
 
 Selecciona un distrito en React y abre **Ver pronóstico, señales y fuentes**. La ficha muestra los valores de origen frente a la mediana del país, la sensibilidad al cambiar una sola variable y la comparación histórica con el IPC observado. El escenario acepta valores dentro del rango observado para el país y conserva los demás atributos.

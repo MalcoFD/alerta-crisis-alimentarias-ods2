@@ -7,6 +7,7 @@ import {
   Routes,
   useParams,
 } from "react-router";
+import { Acceso } from "./acceso";
 import { PronosticoVista } from "./pronosticos";
 import "leaflet/dist/leaflet.css";
 import "./anual.css";
@@ -28,15 +29,17 @@ createRoot(document.getElementById("root")!).render(
         <span>ODS 2</span> Alerta alimentaria
       </div>
       <main id="contenido">
-        <Routes>
-          <Route path="/" element={<PronosticoVista />} />
-          <Route
-            path="/modelo"
-            element={<Navigate replace to="/?vista=evaluacion" />}
-          />
-          <Route path="/distritos/:id?" element={<DistritoAnterior />} />
-          <Route path="*" element={<Navigate replace to="/" />} />
-        </Routes>
+        <Acceso>
+          <Routes>
+            <Route path="/" element={<PronosticoVista />} />
+            <Route
+              path="/modelo"
+              element={<Navigate replace to="/?vista=evaluacion" />}
+            />
+            <Route path="/distritos/:id?" element={<DistritoAnterior />} />
+            <Route path="*" element={<Navigate replace to="/" />} />
+          </Routes>
+        </Acceso>
       </main>
     </BrowserRouter>
   </StrictMode>,

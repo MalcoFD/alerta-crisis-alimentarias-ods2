@@ -455,6 +455,22 @@ meter {
   overflow-wrap: anywhere;
 }
 
+.acceso {
+  max-width: 420px;
+  margin-inline: auto;
+}
+.acceso form {
+  display: grid;
+  gap: 9px;
+  margin-block: 16px 12px;
+}
+.acceso input,
+.acceso button {
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid #93acba;
+}
+
 .aviso-chat {
   border-left: 3px solid #b7791f;
   padding: 0.35rem 0.6rem;
