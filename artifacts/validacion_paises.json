@@ -1,0 +1,534 @@
+{
+ "1": {
+  "modelo": "Extra Trees",
+  "umbral": 0.6753312484551028,
+  "paises": [
+   {
+    "pais": "Afghanistan",
+    "filas": 136,
+    "crisis": 54,
+    "azar": 0.39705882352941174,
+    "ap_con_pais": 0.6229873230768395,
+    "ap_sin_pais": 0.579676733838333,
+    "f1_con_pais": 0.6071428571428571,
+    "f1_sin_pais": 0.6017699115044248,
+    "f1_persistencia": 0.6363636363636364
+   },
+   {
+    "pais": "Democratic Republic of Congo",
+    "filas": 116,
+    "crisis": 33,
+    "azar": 0.28448275862068967,
+    "ap_con_pais": 0.7705393828429095,
+    "ap_sin_pais": 0.796320439986985,
+    "f1_con_pais": 0.7213114754098361,
+    "f1_sin_pais": 0.7301587301587301,
+    "f1_persistencia": 0.7575757575757576
+   },
+   {
+    "pais": "Ethiopia",
+    "filas": 296,
+    "crisis": 49,
+    "azar": 0.16554054054054054,
+    "ap_con_pais": 0.5704756973568963,
+    "ap_sin_pais": 0.6411517016820308,
+    "f1_con_pais": 0.40540540540540543,
+    "f1_sin_pais": 0.5128205128205128,
+    "f1_persistencia": 0.5432098765432098
+   },
+   {
+    "pais": "Guatemala",
+    "filas": 88,
+    "crisis": 7,
+    "azar": 0.07954545454545454,
+    "ap_con_pais": 0.5557775557775557,
+    "ap_sin_pais": 0.606480774127833,
+    "f1_con_pais": 0.25,
+    "f1_sin_pais": 0.0,
+    "f1_persistencia": 0.25
+   },
+   {
+    "pais": "Haiti",
+    "filas": 168,
+    "crisis": 60,
+    "azar": 0.35714285714285715,
+    "ap_con_pais": 0.6603254677720212,
+    "ap_sin_pais": 0.5977796651024655,
+    "f1_con_pais": 0.0,
+    "f1_sin_pais": 0.20588235294117646,
+    "f1_persistencia": 0.2222222222222222
+   },
+   {
+    "pais": "Kenya",
+    "filas": 284,
+    "crisis": 22,
+    "azar": 0.07746478873239436,
+    "ap_con_pais": 0.24898262787866718,
+    "ap_sin_pais": 0.2549923012984341,
+    "f1_con_pais": 0.06666666666666667,
+    "f1_sin_pais": 0.0,
+    "f1_persistencia": 0.0
+   },
+   {
+    "pais": "Malawi",
+    "filas": 108,
+    "crisis": 8,
+    "azar": 0.07407407407407407,
+    "ap_con_pais": 0.3373823640127988,
+    "ap_sin_pais": 0.4112092205842206,
+    "f1_con_pais": 0.0,
+    "f1_sin_pais": 0.26666666666666666,
+    "f1_persistencia": 0.7
+   },
+   {
+    "pais": "Niger",
+    "filas": 268,
+    "crisis": 16,
+    "azar": 0.05970149253731343,
+    "ap_con_pais": 0.19195478977800368,
+    "ap_sin_pais": 0.18696488052048638,
+    "f1_con_pais": 0.0,
+    "f1_sin_pais": 0.13333333333333333,
+    "f1_persistencia": 0.13333333333333333
+   },
+   {
+    "pais": "Nigeria",
+    "filas": 396,
+    "crisis": 89,
+    "azar": 0.22474747474747475,
+    "ap_con_pais": 0.9174537101885095,
+    "ap_sin_pais": 0.9281617390099717,
+    "f1_con_pais": 0.8426395939086294,
+    "f1_sin_pais": 0.8777777777777778,
+    "f1_persistencia": 0.8913043478260869
+   },
+   {
+    "pais": "Somalia",
+    "filas": 296,
+    "crisis": 58,
+    "azar": 0.19594594594594594,
+    "ap_con_pais": 0.23951902470782693,
+    "ap_sin_pais": 0.30133648888834175,
+    "f1_con_pais": 0.22448979591836735,
+    "f1_sin_pais": 0.3140495867768595,
+    "f1_persistencia": 0.13333333333333333
+   },
+   {
+    "pais": "South Sudan",
+    "filas": 312,
+    "crisis": 281,
+    "azar": 0.9006410256410257,
+    "ap_con_pais": 0.980141295571614,
+    "ap_sin_pais": 0.9693032363987775,
+    "f1_con_pais": 0.9554794520547946,
+    "f1_sin_pais": 0.84,
+    "f1_persistencia": 0.9311594202898551
+   },
+   {
+    "pais": "Sudan",
+    "filas": 320,
+    "crisis": 31,
+    "azar": 0.096875,
+    "ap_con_pais": 0.7889359659616791,
+    "ap_sin_pais": 0.6460981862074122,
+    "f1_con_pais": 0.6885245901639344,
+    "f1_sin_pais": 0.6461538461538462,
+    "f1_persistencia": 0.6779661016949152
+   },
+   {
+    "pais": "Uganda",
+    "filas": 224,
+    "crisis": 5,
+    "azar": 0.022321428571428572,
+    "ap_con_pais": 0.5109090909090909,
+    "ap_sin_pais": 0.4755555555555555,
+    "f1_con_pais": 0.0,
+    "f1_sin_pais": 0.0,
+    "f1_persistencia": 0.0
+   },
+   {
+    "pais": "Yemen",
+    "filas": 274,
+    "crisis": 268,
+    "azar": 0.9781021897810219,
+    "ap_con_pais": 0.9947265746792033,
+    "ap_sin_pais": 0.987201953163239,
+    "f1_con_pais": 0.9962825278810409,
+    "f1_sin_pais": 0.8157894736842105,
+    "f1_persistencia": 0.994413407821229
+   },
+   {
+    "pais": "Zimbabwe",
+    "filas": 240,
+    "crisis": 150,
+    "azar": 0.625,
+    "ap_con_pais": 0.6270577121253031,
+    "ap_sin_pais": 0.6702139506069971,
+    "f1_con_pais": 0.42276422764227645,
+    "f1_sin_pais": 0.2916666666666667,
+    "f1_persistencia": 0.5057471264367817
+   }
+  ],
+  "mediana": {
+   "azar": 0.19594594594594594,
+   "ap_con_pais": 0.6229873230768395,
+   "ap_sin_pais": 0.606480774127833,
+   "f1_con_pais": 0.40540540540540543,
+   "f1_sin_pais": 0.3140495867768595,
+   "f1_persistencia": 0.5432098765432098
+  },
+  "paises_sobre_azar": 15,
+  "paises_evaluados": 15
+ },
+ "2": {
+  "modelo": "Extra Trees",
+  "umbral": 0.38193574064087116,
+  "paises": [
+   {
+    "pais": "Afghanistan",
+    "filas": 136,
+    "crisis": 54,
+    "azar": 0.39705882352941174,
+    "ap_con_pais": 0.6055681671069186,
+    "ap_sin_pais": 0.6737721821028105,
+    "f1_con_pais": 0.29850746268656714,
+    "f1_sin_pais": 0.62,
+    "f1_persistencia": 0.4810126582278481
+   },
+   {
+    "pais": "Democratic Republic of Congo",
+    "filas": 106,
+    "crisis": 31,
+    "azar": 0.29245283018867924,
+    "ap_con_pais": 0.6205120182678661,
+    "ap_sin_pais": 0.6205120182678661,
+    "f1_con_pais": 0.5172413793103449,
+    "f1_sin_pais": 0.5172413793103449,
+    "f1_persistencia": 0.5882352941176471
+   },
+   {
+    "pais": "Ethiopia",
+    "filas": 296,
+    "crisis": 49,
+    "azar": 0.16554054054054054,
+    "ap_con_pais": 0.36745147263445016,
+    "ap_sin_pais": 0.5515508631682161,
+    "f1_con_pais": 0.45054945054945056,
+    "f1_sin_pais": 0.5040650406504065,
+    "f1_persistencia": 0.4827586206896552
+   },
+   {
+    "pais": "Guatemala",
+    "filas": 88,
+    "crisis": 7,
+    "azar": 0.07954545454545454,
+    "ap_con_pais": 0.5706367493233853,
+    "ap_sin_pais": 0.6266106442577031,
+    "f1_con_pais": 0.5,
+    "f1_sin_pais": 0.41379310344827586,
+    "f1_persistencia": 0.47058823529411764
+   },
+   {
+    "pais": "Haiti",
+    "filas": 168,
+    "crisis": 60,
+    "azar": 0.35714285714285715,
+    "ap_con_pais": 0.6223038210576451,
+    "ap_sin_pais": 0.5653675707236351,
+    "f1_con_pais": 0.44660194174757284,
+    "f1_sin_pais": 0.3488372093023256,
+    "f1_persistencia": 0.23684210526315788
+   },
+   {
+    "pais": "Kenya",
+    "filas": 284,
+    "crisis": 22,
+    "azar": 0.07746478873239436,
+    "ap_con_pais": 0.601706174534656,
+    "ap_sin_pais": 0.410939819043239,
+    "f1_con_pais": 0.45,
+    "f1_sin_pais": 0.4375,
+    "f1_persistencia": 0.3728813559322034
+   },
+   {
+    "pais": "Malawi",
+    "filas": 108,
+    "crisis": 8,
+    "azar": 0.07407407407407407,
+    "ap_con_pais": 0.4275796711458476,
+    "ap_sin_pais": 0.255450914114123,
+    "f1_con_pais": 0.3076923076923077,
+    "f1_sin_pais": 0.2,
+    "f1_persistencia": 0.0
+   },
+   {
+    "pais": "Niger",
+    "filas": 268,
+    "crisis": 16,
+    "azar": 0.05970149253731343,
+    "ap_con_pais": 0.1180636451096488,
+    "ap_sin_pais": 0.1077253767509624,
+    "f1_con_pais": 0.0,
+    "f1_sin_pais": 0.0,
+    "f1_persistencia": 0.0
+   },
+   {
+    "pais": "Nigeria",
+    "filas": 396,
+    "crisis": 89,
+    "azar": 0.22474747474747475,
+    "ap_con_pais": 0.8265072671760734,
+    "ap_sin_pais": 0.8463564091822476,
+    "f1_con_pais": 0.5159420289855072,
+    "f1_sin_pais": 0.7478991596638656,
+    "f1_persistencia": 0.8356807511737089
+   },
+   {
+    "pais": "Somalia",
+    "filas": 296,
+    "crisis": 58,
+    "azar": 0.19594594594594594,
+    "ap_con_pais": 0.31680800805255327,
+    "ap_sin_pais": 0.3438791954411661,
+    "f1_con_pais": 0.2814814814814815,
+    "f1_sin_pais": 0.34983498349834985,
+    "f1_persistencia": 0.4729064039408867
+   },
+   {
+    "pais": "South Sudan",
+    "filas": 312,
+    "crisis": 281,
+    "azar": 0.9006410256410257,
+    "ap_con_pais": 0.9692361445327193,
+    "ap_sin_pais": 0.9554288410458285,
+    "f1_con_pais": 0.9477234401349073,
+    "f1_sin_pais": 0.927536231884058,
+    "f1_persistencia": 0.9053030303030303
+   },
+   {
+    "pais": "Sudan",
+    "filas": 320,
+    "crisis": 31,
+    "azar": 0.096875,
+    "ap_con_pais": 0.5254687962381419,
+    "ap_sin_pais": 0.47976253402978875,
+    "f1_con_pais": 0.5245901639344263,
+    "f1_sin_pais": 0.5142857142857142,
+    "f1_persistencia": 0.5660377358490566
+   },
+   {
+    "pais": "Uganda",
+    "filas": 224,
+    "crisis": 5,
+    "azar": 0.022321428571428572,
+    "ap_con_pais": 0.49212121212121207,
+    "ap_sin_pais": 0.4171988795518208,
+    "f1_con_pais": 0.2857142857142857,
+    "f1_sin_pais": 0.3076923076923077,
+    "f1_persistencia": 0.5714285714285714
+   },
+   {
+    "pais": "Yemen",
+    "filas": 204,
+    "crisis": 199,
+    "azar": 0.9754901960784313,
+    "ap_con_pais": 0.9986978991095482,
+    "ap_sin_pais": 0.9995024416686247,
+    "f1_con_pais": 0.9925187032418953,
+    "f1_sin_pais": 0.995,
+    "f1_persistencia": 0.995
+   },
+   {
+    "pais": "Zimbabwe",
+    "filas": 240,
+    "crisis": 150,
+    "azar": 0.625,
+    "ap_con_pais": 0.654617976869438,
+    "ap_sin_pais": 0.660476936875781,
+    "f1_con_pais": 0.6423841059602649,
+    "f1_sin_pais": 0.5795053003533569,
+    "f1_persistencia": 0.3444976076555024
+   }
+  ],
+  "mediana": {
+   "azar": 0.19594594594594594,
+   "ap_con_pais": 0.601706174534656,
+   "ap_sin_pais": 0.5653675707236351,
+   "f1_con_pais": 0.45054945054945056,
+   "f1_sin_pais": 0.5040650406504065,
+   "f1_persistencia": 0.4810126582278481
+  },
+  "paises_sobre_azar": 15,
+  "paises_evaluados": 15
+ },
+ "3": {
+  "modelo": "Extra Trees",
+  "umbral": 0.3034375943341194,
+  "paises": [
+   {
+    "pais": "Afghanistan",
+    "filas": 136,
+    "crisis": 54,
+    "azar": 0.39705882352941174,
+    "ap_con_pais": 0.7812408787423042,
+    "ap_sin_pais": 0.7977083062315372,
+    "f1_con_pais": 0.38235294117647056,
+    "f1_sin_pais": 0.7445255474452555,
+    "f1_persistencia": 0.4057971014492754
+   },
+   {
+    "pais": "Democratic Republic of Congo",
+    "filas": 47,
+    "crisis": 16,
+    "azar": 0.3404255319148936,
+    "ap_con_pais": 0.5475275719003483,
+    "ap_sin_pais": 0.5475275719003483,
+    "f1_con_pais": 0.43243243243243246,
+    "f1_sin_pais": 0.43243243243243246,
+    "f1_persistencia": 0.11764705882352941
+   },
+   {
+    "pais": "Ethiopia",
+    "filas": 296,
+    "crisis": 49,
+    "azar": 0.16554054054054054,
+    "ap_con_pais": 0.2511079811634055,
+    "ap_sin_pais": 0.34874042181170795,
+    "f1_con_pais": 0.40336134453781514,
+    "f1_sin_pais": 0.41935483870967744,
+    "f1_persistencia": 0.2391304347826087
+   },
+   {
+    "pais": "Guatemala",
+    "filas": 88,
+    "crisis": 7,
+    "azar": 0.07954545454545454,
+    "ap_con_pais": 0.32729373800802375,
+    "ap_sin_pais": 0.48640763997906855,
+    "f1_con_pais": 0.22950819672131148,
+    "f1_sin_pais": 0.35,
+    "f1_persistencia": 0.3
+   },
+   {
+    "pais": "Haiti",
+    "filas": 168,
+    "crisis": 60,
+    "azar": 0.35714285714285715,
+    "ap_con_pais": 0.5037586020474116,
+    "ap_sin_pais": 0.5345875580532262,
+    "f1_con_pais": 0.5380710659898477,
+    "f1_sin_pais": 0.5909090909090909,
+    "f1_persistencia": 0.38636363636363635
+   },
+   {
+    "pais": "Kenya",
+    "filas": 284,
+    "crisis": 22,
+    "azar": 0.07746478873239436,
+    "ap_con_pais": 0.3031753847870721,
+    "ap_sin_pais": 0.2778481266956244,
+    "f1_con_pais": 0.4307692307692308,
+    "f1_sin_pais": 0.4230769230769231,
+    "f1_persistencia": 0.0
+   },
+   {
+    "pais": "Malawi",
+    "filas": 108,
+    "crisis": 8,
+    "azar": 0.07407407407407407,
+    "ap_con_pais": 0.4904733959311424,
+    "ap_sin_pais": 0.22200348845085685,
+    "f1_con_pais": 0.19047619047619047,
+    "f1_sin_pais": 0.18181818181818182,
+    "f1_persistencia": 0.09523809523809523
+   },
+   {
+    "pais": "Niger",
+    "filas": 268,
+    "crisis": 16,
+    "azar": 0.05970149253731343,
+    "ap_con_pais": 0.07679916054488556,
+    "ap_sin_pais": 0.06394299378424087,
+    "f1_con_pais": 0.0,
+    "f1_sin_pais": 0.0,
+    "f1_persistencia": 0.0
+   },
+   {
+    "pais": "Nigeria",
+    "filas": 396,
+    "crisis": 89,
+    "azar": 0.22474747474747475,
+    "ap_con_pais": 0.37171136911997216,
+    "ap_sin_pais": 0.7545054740262963,
+    "f1_con_pais": 0.4517766497461929,
+    "f1_sin_pais": 0.5686900958466453,
+    "f1_persistencia": 0.8036529680365296
+   },
+   {
+    "pais": "Somalia",
+    "filas": 296,
+    "crisis": 58,
+    "azar": 0.19594594594594594,
+    "ap_con_pais": 0.2648091720545563,
+    "ap_sin_pais": 0.2124215312347747,
+    "f1_con_pais": 0.22,
+    "f1_sin_pais": 0.30670926517571884,
+    "f1_persistencia": 0.25225225225225223
+   },
+   {
+    "pais": "South Sudan",
+    "filas": 312,
+    "crisis": 281,
+    "azar": 0.9006410256410257,
+    "ap_con_pais": 0.9689254267643685,
+    "ap_sin_pais": 0.961463392085312,
+    "f1_con_pais": 0.9459459459459459,
+    "f1_sin_pais": 0.9126559714795008,
+    "f1_persistencia": 0.7232142857142857
+   },
+   {
+    "pais": "Sudan",
+    "filas": 320,
+    "crisis": 31,
+    "azar": 0.096875,
+    "ap_con_pais": 0.376084341677268,
+    "ap_sin_pais": 0.43347490644392533,
+    "f1_con_pais": 0.4444444444444444,
+    "f1_sin_pais": 0.3973509933774834,
+    "f1_persistencia": 0.5555555555555556
+   },
+   {
+    "pais": "Uganda",
+    "filas": 224,
+    "crisis": 5,
+    "azar": 0.022321428571428572,
+    "ap_con_pais": 0.6226315789473684,
+    "ap_sin_pais": 0.2646753246753247,
+    "f1_con_pais": 0.3125,
+    "f1_sin_pais": 0.1724137931034483,
+    "f1_persistencia": 0.2857142857142857
+   },
+   {
+    "pais": "Zimbabwe",
+    "filas": 240,
+    "crisis": 150,
+    "azar": 0.625,
+    "ap_con_pais": 0.6722218240841078,
+    "ap_sin_pais": 0.6525251474939897,
+    "f1_con_pais": 0.7865168539325843,
+    "f1_sin_pais": 0.7868852459016393,
+    "f1_persistencia": 0.5977859778597786
+   }
+  ],
+  "mediana": {
+   "azar": 0.18074324324324326,
+   "ap_con_pais": 0.4332788688042052,
+   "ap_sin_pais": 0.4599412732114969,
+   "f1_con_pais": 0.41706528765352296,
+   "f1_sin_pais": 0.42121588089330025,
+   "f1_persistencia": 0.2928571428571428
+  },
+  "paises_sobre_azar": 14,
+  "paises_evaluados": 14
+ }
+}

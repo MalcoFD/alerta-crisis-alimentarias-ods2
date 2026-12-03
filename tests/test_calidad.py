@@ -132,10 +132,54 @@ class Calidad(unittest.TestCase):
                                 )
                 validacion = horizontes[0]["evaluacion"]["seleccion"]["validacion"]
                 self.assertEqual(len(validacion["origenes"]), 3)
+                busqueda = horizontes[0]["evaluacion"]["seleccion"]["busqueda"]
+                if busqueda is not None:
+                    # GridSearchCV usa solo las ventanas de validación, anteriores a la prueba.
+                    self.assertEqual(busqueda["ventanas"], validacion["origenes"])
+                    self.assertEqual(busqueda["combinaciones"], len(busqueda["configuraciones"]))
+                    self.assertEqual(sum(c["predeterminada"] for c in busqueda["configuraciones"]), 1)
+                    self.assertGreaterEqual(busqueda["ap_mejor"], busqueda["ap_predeterminado"])
                 self.assertLess(
                     validacion["origenes"][-1], horizontes[0]["evaluacion"]["primera_fecha_origen"]
                 )
                 distrito = horizontes[0]["distritos"][0]
+                # Formulario de entrada libre: distrito del dataset, país nuevo y validación de rangos.
+                plantilla = cliente.get("/entrada-libre").json()
+                self.assertEqual(plantilla["paises_conocidos"], ["Haiti"])
+                campo = plantilla["campos"][0]
+                propio = cliente.post(
+                    "/entrada-libre?horizonte=1",
+                    json={"pais": "Haiti", "distrito": "D", "distrito_id": distrito["distrito_id"]},
+                ).json()
+                self.assertAlmostEqual(propio["probabilidad"], distrito["probabilidad"])
+                self.assertAlmostEqual(propio["base"], distrito["probabilidad"])
+                self.assertEqual(propio["completados"], [])
+                nuevo = cliente.post(
+                    "/entrada-libre?horizonte=2",
+                    json={
+                        "pais": "Perú",
+                        "distrito": "Huancavelica",
+                        "valores": {"ipc_actual": 3, "ipc_anterior": 3},
+                    },
+                ).json()
+                self.assertFalse(nuevo["pais_conocido"])
+                self.assertIsNone(nuevo["base"])
+                self.assertTrue(0 <= nuevo["probabilidad"] <= 1)
+                self.assertEqual(nuevo["alerta"], nuevo["probabilidad"] >= nuevo["umbral"])
+                self.assertAlmostEqual(
+                    nuevo["xai"]["valor_base"] + sum(c["aporte"] for c in nuevo["xai"]["contribuciones"]),
+                    nuevo["probabilidad"],
+                    places=6,
+                )
+                fuera = cliente.post(
+                    "/entrada-libre",
+                    json={"pais": "Perú", "distrito": "X", "valores": {campo["variable"]: campo["max"] + 1}},
+                )
+                self.assertEqual(fuera.status_code, 422)
+                ajena = cliente.post(
+                    "/entrada-libre", json={"pais": "Perú", "distrito": "X", "valores": {"lat": 1}}
+                )
+                self.assertEqual(ajena.status_code, 422)
                 ficha = f"/distritos/{distrito['distrito_id']}"
                 self.assertEqual(cliente.get(ficha).status_code, 200)
                 analisis = cliente.get(f"{ficha}/analisis")

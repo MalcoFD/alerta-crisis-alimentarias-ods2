@@ -18,6 +18,7 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
 )
+from sklearn.model_selection import GridSearchCV
 
 from backend.app.modelos import (
     RESPALDO,
@@ -32,6 +33,21 @@ RAIZ = Path(__file__).resolve().parent
 UMBRAL = 0.5
 ESPECIFICIDAD_MINIMA = 0.5
 RONDAS_VALIDACION = 3
+# Fase 8: se afina el ensamble elegido. Solo Random Forest y Extra Trees compiten por el primer
+# puesto en validación; cada hiperparámetro responde a un problema concreto del proyecto:
+# - min_samples_leaf: pocas crisis por horizonte (sobre todo a 3 años). Hojas grandes evitan
+#   memorizar distritos y suavizan las probabilidades con las que se fija el umbral.
+# - max_features: el estado IPC domina. Menos atributos por división obliga a usar clima,
+#   conflicto y precios, que son las señales que pueden anticipar crisis nuevas.
+# - class_weight: 13 % de crisis. "balanced_subsample" recalcula los pesos en cada muestra.
+# n_estimators no se busca: más árboles solo reducen varianza. La rejilla incluye la
+# configuración inicial de candidatos(): el AP medio afinado nunca queda por debajo de ella.
+_ENSAMBLES = {
+    "clasificador__min_samples_leaf": [1, 3, 5, 10, 20],
+    "clasificador__max_features": ["sqrt", 0.5, 1.0],
+    "clasificador__class_weight": ["balanced", "balanced_subsample"],
+}
+REJILLAS = {"Random Forest": _ENSAMBLES, "Extra Trees": _ENSAMBLES}
 
 
 def ventanas_temporales(previo):
@@ -77,6 +93,75 @@ def metricas_probabilidades(y, p, umbral):
     }
 
 
+def buscar_hiperparametros(nombre, especificacion, previo, ventanas, variables):
+    """GridSearchCV con las mismas ventanas temporales de validación; nunca toca la prueba."""
+    rejilla = REJILLAS.get(nombre)
+    if rejilla is None:
+        return especificacion, None
+    particiones = [
+        (previo.index.get_indexer(ajuste.index), previo.index.get_indexer(validacion.index))
+        for _, ajuste, validacion in ventanas
+    ]
+    inicio = perf_counter()
+    busqueda = GridSearchCV(
+        clone(especificacion),
+        rejilla,
+        scoring="average_precision",
+        cv=particiones,
+        refit=False,
+        error_score="raise",
+        n_jobs=4,
+    )
+    busqueda.fit(previo[variables], previo.crisis)
+    r = busqueda.cv_results_
+    predeterminados = {clave: especificacion.get_params()[clave] for clave in rejilla}
+    configuraciones = [
+        {
+            "parametros": {clave.removeprefix("clasificador__"): valor for clave, valor in params.items()},
+            "ap_medio": float(r["mean_test_score"][i]),
+            "ap_ventanas": [float(r[f"split{k}_test_score"][i]) for k in range(len(particiones))],
+            "predeterminada": params == predeterminados,
+        }
+        for i, params in enumerate(r["params"])
+    ]
+    base = next(c for c in configuraciones if c["predeterminada"])
+    mejores = busqueda.best_params_
+    return clone(especificacion).set_params(**mejores), {
+        "modelo": nombre,
+        "metodo": "GridSearchCV",
+        "metrica": "average_precision",
+        "ventanas": [f.date().isoformat() for f, _, _ in ventanas],
+        "rejilla": {clave.removeprefix("clasificador__"): valores for clave, valores in rejilla.items()},
+        "combinaciones": len(configuraciones),
+        "parametros_predeterminados": base["parametros"],
+        "mejores_parametros": {
+            clave.removeprefix("clasificador__"): valor for clave, valor in mejores.items()
+        },
+        "ap_predeterminado": base["ap_medio"],
+        "ap_mejor": float(busqueda.best_score_),
+        "segundos": perf_counter() - inicio,
+        "configuraciones": configuraciones,
+    }
+
+
+def predecir_ventanas(nombre, especificacion, ventanas, variables, cache):
+    predicciones = []
+    segundos = 0.0
+    params = tuple(
+        sorted((k, str(v)) for k, v in especificacion.get_params().items() if k.startswith("clasificador__"))
+    )
+    for _, ajuste, validacion in ventanas:
+        clave = (nombre, params, tuple(ajuste.index), tuple(validacion.index))
+        if clave not in cache:
+            inicio = perf_counter()
+            modelo = ajustar(clone(especificacion), ajuste, variables)
+            cache[clave] = (probabilidad(modelo, validacion[variables]), perf_counter() - inicio)
+        p, duracion = cache[clave]
+        predicciones.append(p)
+        segundos += duracion
+    return np.concatenate(predicciones), segundos
+
+
 def comparar_validacion(previo, variables, numericas, cache=None):
     opciones = dict(candidatos(numericas))
     ventanas = ventanas_temporales(previo)
@@ -98,19 +183,9 @@ def comparar_validacion(previo, variables, numericas, cache=None):
     etiquetas = pd.concat([v.crisis for _, _, v in ventanas]).to_numpy()
     scores = {}
     for nombre, especificacion in opciones.items():
-        predicciones = []
         segundos = 0.0
         try:
-            for fecha, ajuste, validacion in ventanas:
-                clave = (nombre, tuple(ajuste.index), tuple(validacion.index))
-                if clave not in cache:
-                    inicio = perf_counter()
-                    modelo = ajustar(clone(especificacion), ajuste, variables)
-                    cache[clave] = (probabilidad(modelo, validacion[variables]), perf_counter() - inicio)
-                p, duracion = cache[clave]
-                predicciones.append(p)
-                segundos += duracion
-            p = np.concatenate(predicciones)
+            p, segundos = predecir_ventanas(nombre, especificacion, ventanas, variables, cache)
             umbral, especificidad = elegir_umbral(etiquetas, p)
             m = metricas_probabilidades(etiquetas, p, umbral)
             resultados[nombre] = {
@@ -128,13 +203,27 @@ def comparar_validacion(previo, variables, numericas, cache=None):
                 "motivo": str(error),
             }
     mejor = max(scores, key=scores.get)
+    afinado, busqueda = buscar_hiperparametros(mejor, opciones[mejor], previo, ventanas, variables)
+    if busqueda is not None:
+        opciones[mejor] = afinado
+        p, segundos = predecir_ventanas(mejor, afinado, ventanas, variables, cache)
+        umbral, especificidad = elegir_umbral(etiquetas, p)
+        resultados[mejor] = {
+            "umbral": umbral,
+            "validacion": metricas_probabilidades(etiquetas, p, umbral),
+            "segundos_validacion": segundos + busqueda["segundos"],
+            "especificidad_elegible": especificidad,
+            "parametros": busqueda["mejores_parametros"],
+        }
+        busqueda["ap_validacion_agregado"] = resultados[mejor]["validacion"]["average_precision"]
     return (
         opciones,
         mejor,
         resultados,
         {
             "modelo": mejor,
-            "motivo": "Mayor AP de validación temporal entre cinco cajas negras y regresión logística. Cada umbral se elige por F1 con especificidad mínima de 50 %; si no hay corte elegible se usa 0,50.",
+            "motivo": "Mayor AP de validación temporal entre cinco cajas negras y regresión logística, con sus configuraciones iniciales. Después, GridSearchCV afina los hiperparámetros del elegido en las mismas ventanas temporales. El umbral se elige con el modelo afinado, por F1 con especificidad mínima de 50 %; si no hay corte elegible se usa 0,50.",
+            "busqueda": busqueda,
             "validacion": {
                 "origen": ventanas[-1][0].date().isoformat(),
                 "origenes": [f.date().isoformat() for f, _, _ in ventanas],
@@ -311,7 +400,11 @@ def entrenar(origenes, numericas, destino):
         indices = sorted({round(i * (len(p) - 1) / 100) for i in range(101)})
         evaluacion["curva_pr"] = [{"precision": float(p[i]), "recall": float(r[i])} for i in indices]
         nombre = seleccion["modelo"]
-        modelo = ajustar(dict(candidatos(numericas))[nombre], pares, variables)
+        especificacion = dict(candidatos(numericas))[nombre]
+        if seleccion.get("busqueda"):
+            mejores = seleccion["busqueda"]["mejores_parametros"]
+            especificacion.set_params(**{f"clasificador__{k}": v for k, v in mejores.items()})
+        modelo = ajustar(especificacion, pares, variables)
         modelos[anios] = modelo
         referencias_xai[anios] = (
             pares[variables].sample(n=min(6, len(pares)), random_state=42).reset_index(drop=True)

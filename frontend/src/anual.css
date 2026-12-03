@@ -591,3 +591,22 @@ meter {
   padding: 0.35rem 0.6rem;
   background: rgba(183, 121, 31, 0.1);
 }
+
+.entrada-libre {
+  border-top: 1px solid var(--borde);
+  margin-top: 24px;
+  padding-top: 18px;
+}
+.campos.dos {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+.nota-validacion {
+  border-top: 1px solid var(--borde);
+  padding-top: 10px;
+  color: var(--muted);
+  font-size: 0.87rem;
+}
+.busqueda {
+  display: block;
+  margin: 8px 0;
+}

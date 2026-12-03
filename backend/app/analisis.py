@@ -24,6 +24,22 @@ VARIABLES = {
 }
 
 
+# Entradas que pide el formulario de un país o distrito nuevo. Son las que más pesan en SHAP
+# (estado IPC y ubicación) y las cuatro señales del simulador. El resto de los atributos toma
+# la mediana de la última ronda y se informa como completado.
+CAMPOS_LIBRES = {
+    "ipc_actual": "Fase IPC actual (1 a 5)",
+    "ipc_anterior": "Fase IPC de la evaluación anterior (1 a 5)",
+    "ipc_max_ult4": "Fase IPC máxima en las últimas 4 evaluaciones",
+    "rondas_crisis_ult4": "Evaluaciones en crisis (IPC 3 o más) de las últimas 4",
+    **VARIABLES,
+    "densidad_pob_log": "Densidad de población (log(1 + hab/km²))",
+    "lat": "Latitud del distrito",
+    "lon": "Longitud del distrito",
+}
+ENTEROS_IPC = ("ipc_actual", "ipc_anterior", "ipc_max_ult4", "rondas_crisis_ult4")
+
+
 class Escenario(BaseModel):
     cambios: dict[str, FiniteFloat] = Field(default_factory=dict, max_length=4)
 
@@ -37,6 +53,14 @@ class Pregunta(BaseModel):
     pregunta: str = Field(min_length=1, max_length=500, pattern=r"\S")
     turnos: list[Turno] = Field(default_factory=list, max_length=3)
     buscar: bool = False
+
+
+class EntradaLibre(BaseModel):
+    pais: str = Field(min_length=2, max_length=60, pattern=r"\S")
+    distrito: str = Field(min_length=1, max_length=80, pattern=r"\S")
+    distrito_id: str | None = Field(default=None, max_length=40)
+    valores: dict[str, FiniteFloat] = Field(default_factory=dict, max_length=len(CAMPOS_LIBRES))
+    pregunta: Pregunta | None = None
 
 
 class Analisis:
@@ -55,6 +79,112 @@ class Analisis:
         self.cache = {}
         self.consulta = Lock()
         self.gemini = ClienteGemini()
+        ruta_paises = ruta / "validacion_paises.json"
+        self.campos_libres = {k: v for k, v in CAMPOS_LIBRES.items() if k in self.variables}
+        self.validacion_paises = (
+            json.loads(ruta_paises.read_text(encoding="utf-8")) if ruta_paises.is_file() else None
+        )
+
+    def plantilla_libre(self):
+        campos = []
+        for variable, etiqueta in self.campos_libres.items():
+            muestra = self.entradas[variable].dropna()
+            campos.append(
+                {
+                    "variable": variable,
+                    "etiqueta": etiqueta,
+                    "mediana": float(muestra.median()),
+                    "min": float(muestra.min()),
+                    "max": float(muestra.max()),
+                    "entero": variable in ENTEROS_IPC,
+                }
+            )
+        return {
+            "campos": campos,
+            "paises_conocidos": sorted(self.entradas.country.unique()),
+            "validacion_paises": self.validacion_paises,
+        }
+
+    def fila_libre(self, entrada):
+        """Fila de entrada del formulario. Un distrito del dataset parte de sus valores de 2020 y
+        se valida con el rango de su país; uno nuevo parte de la mediana de los 1 012 distritos."""
+        desconocidas = set(entrada.valores) - set(self.campos_libres)
+        if desconocidas:
+            raise HTTPException(422, "El formulario solo admite los campos listados.")
+        numericas = [v for v in self.variables if v != "country"]
+        if entrada.distrito_id is not None:
+            if entrada.distrito_id not in self.entradas.index:
+                raise HTTPException(404, "Distrito no encontrado.")
+            fila = self.entradas.loc[entrada.distrito_id, self.variables].copy()
+            rango = self.entradas[self.entradas.country.eq(fila.country)]
+            alcance = "en el país"
+            completados = []
+        else:
+            faltan = [
+                v
+                for v in ("ipc_actual", "ipc_anterior")
+                if v in self.campos_libres and v not in entrada.valores
+            ]
+            if faltan:
+                raise HTTPException(
+                    422, "Indica la fase IPC actual y la anterior: son las entradas que más pesan."
+                )
+            fila = self.entradas[numericas].median().astype(object)
+            fila["country"] = entrada.pais.strip()
+            rango = self.entradas
+            alcance = "en los 1 012 distritos"
+            derivados = ("ipc_cambio", "ipc_max_ult4", "rondas_crisis_ult4")
+            completados = [v for v in numericas if v not in entrada.valores and v not in derivados]
+        for variable, valor in entrada.valores.items():
+            muestra = rango[variable].dropna()
+            if muestra.empty or not muestra.min() <= valor <= muestra.max():
+                raise HTTPException(
+                    422, f"{CAMPOS_LIBRES[variable]} está fuera del rango observado {alcance}."
+                )
+            if variable in ENTEROS_IPC and valor != int(valor):
+                raise HTTPException(422, f"{CAMPOS_LIBRES[variable]} debe ser un número entero.")
+            fila[variable] = valor
+        if {"ipc_actual", "ipc_anterior", "ipc_max_ult4", "rondas_crisis_ult4", "ipc_cambio"} <= set(
+            fila.index
+        ):
+            if entrada.distrito_id is None:
+                if "ipc_max_ult4" not in entrada.valores:
+                    fila["ipc_max_ult4"] = max(fila.ipc_actual, fila.ipc_anterior)
+                if "rondas_crisis_ult4" not in entrada.valores:
+                    fila["rondas_crisis_ult4"] = float(fila.ipc_actual >= 3) + float(fila.ipc_anterior >= 3)
+            if {"ipc_actual", "ipc_anterior"} & set(entrada.valores):
+                fila["ipc_cambio"] = fila.ipc_actual - fila.ipc_anterior
+            if fila.ipc_max_ult4 < max(fila.ipc_actual, fila.ipc_anterior):
+                raise HTTPException(
+                    422, "La fase máxima reciente no puede ser menor que la actual o la anterior."
+                )
+        return fila, completados
+
+    def estimar_libre(self, entrada, horizonte):
+        fila, completados = self.fila_libre(entrada)
+        conocido = fila.country in set(self.entradas.country)
+        base = None
+        if entrada.distrito_id is not None:
+            base = self.estimar(self.entradas.loc[entrada.distrito_id], horizonte)
+        referencia = self.referencias_xai.get(horizonte)
+        xai = (
+            None
+            if referencia is None
+            else explicar_prediccion(self.modelos[horizonte], fila, referencia, self.variables)
+        )
+        return {
+            "pais": fila.country,
+            "distrito": entrada.distrito.strip(),
+            "pais_conocido": conocido,
+            "distrito_id": entrada.distrito_id,
+            "base": base,
+            "probabilidad": self.estimar(fila, horizonte),
+            "completados": completados,
+            "xai": xai,
+            "validacion_paises": None
+            if self.validacion_paises is None
+            else self.validacion_paises.get(str(horizonte)),
+        }
 
     def contexto(self, distrito, horizonte, base):
         fila = self.entradas.loc[distrito]

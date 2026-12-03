@@ -57,6 +57,7 @@ class Seleccion(BaseModel):
     modelo: str
     motivo: str
     validacion: Validacion | None
+    busqueda: dict | None = None
 
 
 class EvaluacionRonda(BaseModel):

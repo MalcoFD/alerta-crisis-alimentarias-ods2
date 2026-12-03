@@ -8,6 +8,7 @@ import {
   type RondaExplorada,
 } from "./evaluacion";
 import { AnalisisDistrito } from "./analisis";
+import { EntradaLibre } from "./entrada";
 import { porcentaje, useApi } from "./api";
 
 interface Distrito {
@@ -425,11 +426,26 @@ function Explorar({ datos }: { datos: Pronosticos }) {
                 key={seleccionado.distrito_id + "/" + h.anios}
                 distrito={seleccionado.distrito_id}
                 nombre={nombre(seleccionado)}
-                pais={seleccionado.country}
                 horizonte={h.anios}
               />
             </div>
           )}
+          <EntradaLibre
+            key={"libre/" + (seleccionado?.distrito_id ?? "") + "/" + h.anios}
+            horizonte={h.anios}
+            distritos={h.distritos.map((d) => ({
+              distrito_id: d.distrito_id,
+              nombre: nombre(d),
+              country: d.country,
+            }))}
+            inicial={
+              seleccionado && {
+                distrito_id: seleccionado.distrito_id,
+                nombre: nombre(seleccionado),
+                country: seleccionado.country,
+              }
+            }
+          />
         </>
       )}
     </>

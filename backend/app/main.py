@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import ValidationError
 
 from .acceso import crear_guardia
-from .analisis import Analisis, Escenario, Pregunta
+from .analisis import Analisis, EntradaLibre, Escenario, Pregunta
 from .config import ARTEFACTOS, CLAVE_ACCESO, ORIGENES
 from .gemini import configurado as chat_configurado
 from .pronosticos import Pronosticos
@@ -186,6 +186,74 @@ def crear_app(ruta=ARTEFACTOS, clave=CLAVE_ACCESO):
                 **contexto,
             },
             pregunta=entrada,
+            cliente=ip_cliente(request),
+        )
+
+    def servicio_libre(request: Request, horizonte: int):
+        datos = cargar(request)
+        h = next((item for item in datos.horizontes if item.anios == horizonte), None)
+        if h is None:
+            raise HTTPException(422, "Selecciona un horizonte de 1, 2 o 3 años.")
+        servicio = request.app.state.analisis
+        if servicio is None:
+            raise HTTPException(503, "Regenera los artefactos anuales para usar el formulario.")
+        return datos, h, servicio
+
+    @app.get("/entrada-libre")
+    def plantilla_libre(request: Request):
+        _, _, servicio = servicio_libre(request, 1)
+        return servicio.plantilla_libre()
+
+    @app.post("/entrada-libre")
+    def entrada_libre(request: Request, entrada: EntradaLibre, horizonte: int = 1):
+        datos, h, servicio = servicio_libre(request, horizonte)
+        resultado = servicio.estimar_libre(entrada, horizonte)
+        umbral = h.umbral_efectivo(datos.umbral)
+        return {**resultado, "umbral": umbral, "alerta": resultado["probabilidad"] >= umbral}
+
+    @app.post("/entrada-libre/explicaciones")
+    def explicacion_libre(request: Request, entrada: EntradaLibre, horizonte: int = 1):
+        datos, h, servicio = servicio_libre(request, horizonte)
+        resultado = servicio.estimar_libre(entrada, horizonte)
+        umbral = h.umbral_efectivo(datos.umbral)
+        clave = "libre|" + "|".join(
+            [
+                resultado["distrito_id"] or "",
+                resultado["pais"],
+                resultado["distrito"],
+                *(f"{k}={v}" for k, v in sorted(entrada.valores.items())),
+            ]
+        )
+        if resultado["distrito_id"]:
+            aviso = (
+                "Escenario sobre un distrito del dataset: parte de sus entradas de febrero de 2020 y "
+                "cambia solo los valores ingresados."
+            )
+        else:
+            aviso = (
+                "Entrada manual de un usuario, no un distrito del dataset. Los atributos no ingresados "
+                "toman la mediana de la última ronda. Si el país no está en el dataset, el modelo "
+                "ignora el país y su desempeño esperado es el de la validación con países no vistos."
+            )
+        return servicio.explicar(
+            clave,
+            horizonte,
+            {
+                "aviso": aviso,
+                "probabilidad_de_origen": resultado["base"],
+                "distrito": resultado["distrito"],
+                "pais": resultado["pais"],
+                "pais_en_entrenamiento": resultado["pais_conocido"],
+                "origen": datos.origen.isoformat(),
+                "objetivo": h.objetivo.isoformat(),
+                "probabilidad": resultado["probabilidad"],
+                "umbral": umbral,
+                "valores_ingresados": entrada.valores,
+                "atributos_completados_con_mediana": resultado["completados"],
+                "validacion_con_paises_no_vistos": resultado["validacion_paises"],
+                "xai": resultado["xai"],
+            },
+            pregunta=entrada.pregunta,
             cliente=ip_cliente(request),
         )
 
