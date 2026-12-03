@@ -10,13 +10,13 @@ La fuente es *Predicting Food Crises 2020*, una base mensual de 183.596 filas, 1
 
 ## 3. Exploración y preparación
 
-Los notebooks 02–04 cubren descripción, faltantes, cobertura geográfica, distribución de IPC y construcción de variables. La exploración de rondas del notebook 03 usa datos anteriores al primer origen de prueba anual. Las variables usan ventanas retrospectivas. La imputación por mediana y la codificación del país se ajustan en cada entrenamiento. La regresión logística estandariza sus entradas numéricas dentro del pipeline.
+Los notebooks 02–04 cubren descripción, faltantes, cobertura geográfica, distribución de IPC y construcción de variables. La exploración de rondas del notebook 03 usa datos anteriores al primer origen de prueba anual. Las variables usan ventanas retrospectivas. La imputación por mediana y la codificación del país se ajustan en cada entrenamiento. La regresión logística, el SVM RBF y el MLP estandarizan sus entradas numéricas dentro del pipeline.
 
 ## 4. Algoritmos y ajuste
 
-Se comparan regresión logística balanceada, Gradient Boosting y Gradient Boosting balanceado. Para cada horizonte se reconstruye el pronóstico de cada ronda objetivo desde 2019. El entrenamiento usa etiquetas disponibles estrictamente antes de la fecha de origen de esa ronda.
+Se comparan cinco algoritmos de caja negra: Random Forest, Extra Trees, HistGradientBoosting, SVM RBF y MLP. Regresión logística balanceada actúa como referencia interpretable; persistencia es una referencia sin entrenamiento. Para cada horizonte se reconstruye el pronóstico de cada ronda objetivo desde 2019. El entrenamiento usa etiquetas disponibles estrictamente antes de la fecha de origen de esa ronda.
 
-Se seleccionan hasta tres rondas de validación elegibles. En cada una se entrena un modelo con etiquetas anteriores a su origen y se predice para esa ronda. Se reúnen esas predicciones para comparar los modelos por Average Precision y elegir un umbral que maximice F1 con al menos 50 % de especificidad. Si hay menos de dos rondas con suficientes casos de ambas clases, se usa Gradient Boosting con umbral 0,50.
+Se seleccionan hasta tres rondas de validación elegibles. En cada una se entrena un modelo con etiquetas anteriores a su origen y se predice para esa ronda. Se reúnen esas predicciones para comparar los modelos por Average Precision y elegir un umbral que maximice F1 con al menos 50 % de especificidad. Si hay menos de dos rondas con suficientes casos de ambas clases, se usa HistGradientBoosting con umbral 0,50. El SVM requiere una calibración temporal adicional; se declara cuando no hay soporte para completar todas sus ventanas de validación.
 
 ## 5. Validación y resultados
 
@@ -28,21 +28,21 @@ Resultados de una corrida reproducida con el dataset original y las versiones fi
 
 | Horizonte | Casos | F1 modelo | F1 persistencia | Crisis nuevas detectadas | Falsas alertas del modelo | Falsas alertas de persistencia |
 |---|---:|---:|---:|---:|---:|---:|
-| 1 año | 1.011 | 0,798 | 0,806 | 6 de 45 | 54 | 55 |
-| 2 años | 1.010 | 0,613 | 0,726 | 25 de 73 | 171 | 62 |
-| 3 años | 935 | 0,406 | 0,577 | 56 de 75 | 457 | 88 |
+| 1 año(s) | 1011 | 0.736 | 0.806 | 14 de 45 | 116 | 55 |
+| 2 año(s) | 1010 | 0.646 | 0.726 | 31 de 73 | 173 | 62 |
+| 3 año(s) | 935 | 0.545 | 0.577 | 50 de 75 | 238 | 88 |
 
-Después de evaluar, se reajusta el modelo final con todos los pares observados de su horizonte y se mantiene el umbral elegido en validación. Los pronósticos resultantes parten de febrero de 2020 y apuntan a febrero de 2021, 2022 y 2023. El dataset no contiene el IPC observado de esos objetivos.
+Después de evaluar, se reajusta el modelo final con los pares observados de su horizonte; el SVM conserva su reserva de calibración y se mantiene el umbral elegido en validación. Los pronósticos resultantes parten de febrero de 2020 y apuntan a febrero de 2021, 2022 y 2023. El dataset no contiene el IPC observado de esos objetivos.
 
 ## 6. Presentación y operación
 
-El notebook 07 y la pestaña **Evaluación** leen el mismo artefacto. El mapa usa color para el rango de riesgo y un borde oscuro grueso para las alertas. El horizonte a tres años se presenta como exploratorio. La ficha distrital compara los pronósticos históricos con el IPC observado. La simulación cambia entradas hipotéticas y Gemini añade contexto cuando está disponible.
+El notebook 07 y la pestaña **Evaluación** leen el mismo artefacto. El mapa usa color para el rango de riesgo y un borde oscuro grueso para las alertas. El horizonte a tres años se presenta como exploratorio. La ficha distrital compara los pronósticos históricos con el IPC observado. La simulación cambia entradas hipotéticas. La ficha incorpora contribuciones SHAP calculadas de todas las entradas y comprueba su reconstrucción numérica; Gemini redacta esa evidencia cuando está disponible, sin atribuirle causalidad.
 
 El notebook 08 verifica la coherencia de los resultados por ronda. Una prueba de integración genera artefactos con datos sintéticos y consulta pronóstico, ficha y simulación desde la API. Medir el desempeño sobre datos nuevos requiere etiquetas comparables.
 
 ## 7. Conclusión
 
-En la prueba de febrero de 2020, la persistencia obtuvo mayor F1 en los tres horizontes. A un año, el modelo encontró seis crisis nuevas y tuvo una falsa alerta menos que persistencia. A tres años detectó 56 de las 75 entradas en crisis y produjo 457 falsas alertas. En el pronóstico a tres años desde febrero de 2020, el modelo marcó 783 de 1.012 distritos.
+En esta corrida, Extra Trees obtuvo la mayor AP de validación en los tres horizontes. Persistencia mantiene mayor F1 final en los tres casos. A un año el seleccionado detecta 14 de 45 entradas nuevas y produce 116 falsas alertas; a tres años detecta 50 de 75 y produce 238 falsas alertas. Los otros candidatos también se muestran en la comparación, sin utilizar sus resultados de prueba para cambiar la selección. Ver [configuraciones, resultados y limitaciones de XAI](../docs/modelos-y-explicabilidad.md).
 
 Los umbrales elegidos en validación pueden comportarse de manera distinta en otro periodo o cuando el modelo se reajusta. Los pronósticos de 2021–2023 conservan alcance exploratorio y requieren observaciones externas para verificar su calibración.
 

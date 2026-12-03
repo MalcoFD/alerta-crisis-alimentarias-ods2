@@ -171,7 +171,9 @@ def crear_app(ruta=ARTEFACTOS):
                 "probabilidad": d.probabilidad,
                 "umbral": h.umbral_efectivo(datos.umbral),
                 "ipc_origen": d.ipc_actual,
-                "evaluacion": h.evaluacion.model_dump(mode="json", exclude={"curva_pr"}),
+                "evaluacion": h.evaluacion.model_dump(
+                    mode="json", exclude={"curva_pr", "rondas", "comparacion_modelos"}
+                ),
                 **contexto,
             },
             pregunta=entrada,

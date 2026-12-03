@@ -19,6 +19,29 @@ class PuntoPR(BaseModel):
     recall: Probabilidad
 
 
+class ComparacionModelo(BaseModel):
+    modelo: str
+    tipo: str
+    estado: str = "evaluado"
+    seleccionado: bool = False
+    motivo: str | None = None
+    umbral: Probabilidad
+    average_precision: Probabilidad | None = None
+    f1: Probabilidad | None = None
+    precision: Probabilidad | None = None
+    recall: Probabilidad | None = None
+    especificidad: Probabilidad | None = None
+    brier: Probabilidad | None = None
+    log_loss: float | None = Field(default=None, ge=0)
+    matriz: Matriz | None = None
+    validacion: dict | None = None
+    segundos_validacion: float = Field(default=0, ge=0)
+    segundos_ajuste: float = Field(default=0, ge=0)
+    calibracion: dict | None = None
+    crisis_nuevas: int | None = None
+    crisis_nuevas_detectadas: int | None = None
+
+
 class Validacion(BaseModel):
     origen: date
     origenes: list[date] = Field(default_factory=list)
@@ -27,6 +50,7 @@ class Validacion(BaseModel):
     positivos: int
     average_precision: dict[str, Probabilidad]
     especificidad: Probabilidad | None = None
+    candidatos: list[ComparacionModelo] = Field(default_factory=list)
 
 
 class Seleccion(BaseModel):
@@ -47,6 +71,7 @@ class EvaluacionRonda(BaseModel):
     f1_persistencia: Probabilidad
     crisis_nuevas: int
     crisis_nuevas_detectadas: int
+    comparacion_modelos: list[ComparacionModelo] = Field(default_factory=list)
 
 
 class Evaluacion(BaseModel):
@@ -59,6 +84,7 @@ class Evaluacion(BaseModel):
     curva_pr: list[PuntoPR] = Field(default_factory=list)
     rondas: list[EvaluacionRonda] = Field(default_factory=list)
     seleccion: Seleccion | None = None
+    comparacion_modelos: list[ComparacionModelo] = Field(default_factory=list)
     filas: int
     entrenamiento_filas: int
     primera_fecha_objetivo: date

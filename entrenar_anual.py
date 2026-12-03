@@ -2,25 +2,31 @@
 
 import json
 from pathlib import Path
+from time import perf_counter
 
 import joblib
 import numpy as np
 import pandas as pd
 from sklearn.base import clone
-from sklearn.compose import ColumnTransformer
-from sklearn.ensemble import HistGradientBoostingClassifier
-from sklearn.impute import SimpleImputer
-from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import (
     average_precision_score,
+    brier_score_loss,
     confusion_matrix,
     f1_score,
+    log_loss,
     precision_recall_curve,
     precision_score,
     recall_score,
 )
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+from backend.app.modelos import (
+    RESPALDO,
+    HistorialInsuficiente,
+    ajustar,
+    candidatos,
+    probabilidad,
+    tipo_modelo,
+)
 
 RAIZ = Path(__file__).resolve().parent
 UMBRAL = 0.5
@@ -28,31 +34,7 @@ ESPECIFICIDAD_MINIMA = 0.5
 RONDAS_VALIDACION = 3
 
 
-def candidatos(numericas):
-    for nombre, estimador in (
-        ("Regresión logística balanceada", LogisticRegression(class_weight="balanced", max_iter=1000)),
-        ("Gradient Boosting", HistGradientBoostingClassifier(max_iter=150, random_state=42)),
-        (
-            "Gradient Boosting balanceado",
-            HistGradientBoostingClassifier(
-                max_iter=100, max_leaf_nodes=15, class_weight="balanced", random_state=42
-            ),
-        ),
-    ):
-        pasos = [("mediana", SimpleImputer(strategy="median", add_indicator=True))]
-        if isinstance(estimador, LogisticRegression):
-            pasos.append(("escala", StandardScaler()))
-        prep = ColumnTransformer(
-            [
-                ("numericas", Pipeline(pasos), numericas),
-                ("pais", OneHotEncoder(handle_unknown="ignore", sparse_output=False), ["country"]),
-            ]
-        )
-        yield nombre, Pipeline([("prep", prep), ("clasificador", estimador)])
-
-
-def seleccionar(previo, variables, numericas):
-    opciones = dict(candidatos(numericas))
+def ventanas_temporales(previo):
     ventanas = []
     for fecha in sorted(previo.date.unique(), reverse=True):
         ajuste = previo[previo.objetivo.lt(fecha)]
@@ -64,60 +46,112 @@ def seleccionar(previo, variables, numericas):
             ventanas.append((fecha, ajuste, validacion))
         if len(ventanas) == RONDAS_VALIDACION:
             break
-    if len(ventanas) < 2:
-        return (
-            opciones["Gradient Boosting"],
-            UMBRAL,
-            {
-                "modelo": "Gradient Boosting",
-                "validacion": None,
-                "motivo": "Hay menos de dos rondas de validación con soporte suficiente por clase.",
-            },
-        )
-
     ventanas.reverse()
-    etiquetas = pd.concat([validacion.crisis for _, _, validacion in ventanas]).to_numpy()
-    probabilidades = {}
-    for nombre, modelo in opciones.items():
-        probabilidades[nombre] = np.concatenate(
-            [
-                clone(modelo).fit(ajuste[variables], ajuste.crisis).predict_proba(validacion[variables])[:, 1]
-                for _, ajuste, validacion in ventanas
-            ]
-        )
-    # El redondeo de punto flotante puede producir un AP apenas mayor a uno.
-    scores = {nombre: min(1.0, average_precision_score(etiquetas, p)) for nombre, p in probabilidades.items()}
-    nombre = max(scores, key=scores.get)
-    precision, recall, umbrales = precision_recall_curve(etiquetas, probabilidades[nombre])
+    return ventanas
+
+
+def elegir_umbral(etiquetas, probabilidades):
+    precision, recall, umbrales = precision_recall_curve(etiquetas, probabilidades)
     denominador = (precision[:-1] + recall[:-1]).clip(min=1e-12)
     f1 = 2 * precision[:-1] * recall[:-1] / denominador
-    negativos = np.sort(probabilidades[nombre][~etiquetas])
+    negativos = np.sort(probabilidades[~etiquetas])
     especificidad = np.searchsorted(negativos, umbrales, side="left") / len(negativos)
     elegibles = np.flatnonzero(especificidad >= ESPECIFICIDAD_MINIMA)
     mejor = int(elegibles[f1[elegibles].argmax()]) if len(elegibles) else None
     umbral = float(umbrales[mejor]) if mejor is not None else UMBRAL
-    motivo = (
-        "Mayor Average Precision en validación. Umbral elegido por F1 con especificidad mínima de 50 %."
-        if mejor is not None
-        else "Mayor Average Precision en validación. Umbral 0,50 al no encontrar un corte elegible."
-    )
+    return umbral, None if mejor is None else float(especificidad[mejor])
+
+
+def metricas_probabilidades(y, p, umbral):
+    pred = np.asarray(p) >= umbral
+    m = contar_confusion(y, pred)
+    return {
+        "average_precision": min(1.0, float(average_precision_score(y, p))),
+        "f1": float(f1_score(y, pred, zero_division=0)),
+        "precision": float(precision_score(y, pred, zero_division=0)),
+        "recall": float(recall_score(y, pred, zero_division=0)),
+        "especificidad": m["tn"] / (m["tn"] + m["fp"]) if m["tn"] + m["fp"] else 0.0,
+        "brier": float(brier_score_loss(y, p)),
+        "log_loss": float(log_loss(y, p, labels=[False, True])),
+        "matriz": m,
+    }
+
+
+def comparar_validacion(previo, variables, numericas, cache=None):
+    opciones = dict(candidatos(numericas))
+    ventanas = ventanas_temporales(previo)
+    cache = {} if cache is None else cache
+    resultados = {}
+    if len(ventanas) < 2:
+        for nombre in opciones:
+            resultados[nombre] = {"umbral": UMBRAL, "validacion": None, "segundos_validacion": 0.0}
+        return (
+            opciones,
+            RESPALDO,
+            resultados,
+            {
+                "modelo": RESPALDO,
+                "validacion": None,
+                "motivo": "Hay menos de dos rondas de validación con soporte suficiente; se usa HistGradientBoosting y umbral 0,50 predefinidos.",
+            },
+        )
+    etiquetas = pd.concat([v.crisis for _, _, v in ventanas]).to_numpy()
+    scores = {}
+    for nombre, especificacion in opciones.items():
+        predicciones = []
+        segundos = 0.0
+        try:
+            for fecha, ajuste, validacion in ventanas:
+                clave = (nombre, tuple(ajuste.index), tuple(validacion.index))
+                if clave not in cache:
+                    inicio = perf_counter()
+                    modelo = ajustar(clone(especificacion), ajuste, variables)
+                    cache[clave] = (probabilidad(modelo, validacion[variables]), perf_counter() - inicio)
+                p, duracion = cache[clave]
+                predicciones.append(p)
+                segundos += duracion
+            p = np.concatenate(predicciones)
+            umbral, especificidad = elegir_umbral(etiquetas, p)
+            m = metricas_probabilidades(etiquetas, p, umbral)
+            resultados[nombre] = {
+                "umbral": umbral,
+                "validacion": m,
+                "segundos_validacion": segundos,
+                "especificidad_elegible": especificidad,
+            }
+            scores[nombre] = m["average_precision"]
+        except HistorialInsuficiente as error:
+            resultados[nombre] = {
+                "umbral": UMBRAL,
+                "validacion": None,
+                "segundos_validacion": segundos,
+                "motivo": str(error),
+            }
+    mejor = max(scores, key=scores.get)
     return (
-        clone(opciones[nombre]),
-        umbral,
+        opciones,
+        mejor,
+        resultados,
         {
-            "modelo": nombre,
-            "motivo": motivo,
+            "modelo": mejor,
+            "motivo": "Mayor AP de validación temporal entre cinco cajas negras y regresión logística. Cada umbral se elige por F1 con especificidad mínima de 50 %; si no hay corte elegible se usa 0,50.",
             "validacion": {
                 "origen": ventanas[-1][0].date().isoformat(),
-                "origenes": [fecha.date().isoformat() for fecha, _, _ in ventanas],
+                "origenes": [f.date().isoformat() for f, _, _ in ventanas],
                 "filas": len(etiquetas),
                 "ajuste_filas": len(ventanas[-1][1]),
                 "positivos": int(etiquetas.sum()),
                 "average_precision": scores,
-                "especificidad": None if mejor is None else float(especificidad[mejor]),
+                "especificidad": resultados[mejor]["especificidad_elegible"],
+                "candidatos": [{"modelo": n, "tipo": tipo_modelo(n), **r} for n, r in resultados.items()],
             },
         },
     )
+
+
+def seleccionar(previo, variables, numericas):
+    opciones, nombre, resultados, seleccion = comparar_validacion(previo, variables, numericas)
+    return clone(opciones[nombre]), resultados[nombre]["umbral"], seleccion
 
 
 def contar_confusion(y, pred):
@@ -155,16 +189,58 @@ def particionar(origenes, anios):
 def evaluar_rondas(pares, prueba, anios, variables, numericas):
     historico = []
     resultados = []
+    cache = {}
     for fecha, ronda in prueba.groupby("objetivo"):
         origen = ronda.date.iloc[0]
         previo = pares[pares.objetivo.lt(origen)]
         if previo.crisis.nunique() != 2:
             raise ValueError(f"No hay ambas clases antes de {origen.date()} para {anios} años.")
-        modelo, umbral, seleccion = seleccionar(previo, variables, numericas)
-        modelo.fit(previo[variables], previo.crisis)
+        opciones, elegido, ajustes, seleccion = comparar_validacion(previo, variables, numericas, cache)
+        comparaciones = []
+        for nombre, especificacion in opciones.items():
+            inicio = perf_counter()
+            try:
+                candidato = ajustar(clone(especificacion), previo, variables)
+            except HistorialInsuficiente as error:
+                comparaciones.append(
+                    {
+                        "modelo": nombre,
+                        "tipo": tipo_modelo(nombre),
+                        "estado": "sin_historial",
+                        "motivo": str(error),
+                        "seleccionado": False,
+                        "umbral": UMBRAL,
+                    }
+                )
+                continue
+            p = probabilidad(candidato, ronda[variables])
+            corte = ajustes[nombre]["umbral"]
+            nuevas = ronda.crisis & ronda.ipc_actual.lt(3)
+            comparaciones.append(
+                {
+                    "modelo": nombre,
+                    "tipo": tipo_modelo(nombre),
+                    "estado": "evaluado",
+                    "seleccionado": nombre == elegido,
+                    "umbral": corte,
+                    "validacion": ajustes[nombre]["validacion"],
+                    "segundos_validacion": ajustes[nombre]["segundos_validacion"],
+                    "segundos_ajuste": perf_counter() - inicio,
+                    "calibracion": getattr(candidato, "corte_temporal_", None),
+                    "crisis_nuevas": int(nuevas.sum()),
+                    "crisis_nuevas_detectadas": int((nuevas & (p >= corte)).sum()),
+                    **metricas_probabilidades(ronda.crisis, p, corte),
+                }
+            )
+            print(
+                f"  {anios} año(s), objetivo {fecha:%Y-%m}: {nombre}, AP {comparaciones[-1]['average_precision']:.4f}",
+                flush=True,
+            )
+            if nombre == elegido:
+                modelo, umbral, estimado = candidato, corte, p
         comparacion = ronda[["admin_code", "date", "objetivo", "ipc_actual", "ipc_objetivo"]].copy()
         comparacion["anios"] = anios
-        comparacion["probabilidad"] = modelo.predict_proba(ronda[variables])[:, 1]
+        comparacion["probabilidad"] = estimado
         comparacion["alerta"] = comparacion.probabilidad.ge(umbral)
         historico.append(comparacion)
         resultados.append(
@@ -175,6 +251,7 @@ def evaluar_rondas(pares, prueba, anios, variables, numericas):
                 "umbral": umbral,
                 "filas": len(ronda),
                 **metricas_alerta(comparacion),
+                "comparacion_modelos": comparaciones,
             }
         )
     return historico, resultados, modelo, umbral, seleccion
@@ -194,6 +271,7 @@ def entrenar(origenes, numericas, destino):
     )
     resultado["exploracion"] = json.loads(resumen.to_json(orient="records", date_format="iso"))
     modelos = {}
+    referencias_xai = {}
     historico = []
     for anios in (1, 2, 3):
         objetivo = ultima + pd.DateOffset(years=anios)
@@ -220,6 +298,7 @@ def entrenar(origenes, numericas, destino):
             "recall_persistencia": recall_score(prueba.crisis, persistencia),
             "curva_pr": [],
             "seleccion": seleccion,
+            "comparacion_modelos": rondas[-1]["comparacion_modelos"],
             "entrenamiento_filas": len(previo),
             "primera_fecha_objetivo": prueba.objetivo.min().date().isoformat(),
             "ultima_fecha_objetivo": prueba.objetivo.max().date().isoformat(),
@@ -231,13 +310,17 @@ def entrenar(origenes, numericas, destino):
         p, r, _ = precision_recall_curve(prueba.crisis, estimado)
         indices = sorted({round(i * (len(p) - 1) / 100) for i in range(101)})
         evaluacion["curva_pr"] = [{"precision": float(p[i]), "recall": float(r[i])} for i in indices]
-        modelo.fit(pares[variables], pares.crisis)
+        nombre = seleccion["modelo"]
+        modelo = ajustar(dict(candidatos(numericas))[nombre], pares, variables)
         modelos[anios] = modelo
-        probabilidad = modelo.predict_proba(actual[variables])[:, 1]
+        referencias_xai[anios] = (
+            pares[variables].sample(n=min(6, len(pares)), random_state=42).reset_index(drop=True)
+        )
+        probabilidad_actual = probabilidad(modelo, actual[variables])
         filas = actual[["admin_code", "admin_name", "country", "lat", "lon", "ipc_actual"]].copy()
         filas["distrito_id"] = filas.pop("admin_code").astype(str)
-        filas["probabilidad"] = probabilidad
-        filas["alerta"] = probabilidad >= umbral
+        filas["probabilidad"] = probabilidad_actual
+        filas["alerta"] = probabilidad_actual >= umbral
         resultado["horizontes"].append(
             {
                 "anios": anios,
@@ -253,8 +336,14 @@ def entrenar(origenes, numericas, destino):
         )
     destino.mkdir(exist_ok=True)
     joblib.dump(
-        {"modelos": modelos, "variables": variables, "origen": resultado["origen"]},
+        {
+            "modelos": modelos,
+            "variables": variables,
+            "origen": resultado["origen"],
+            "referencias_xai": referencias_xai,
+        },
         destino / "modelos_anuales.joblib",
+        compress=3,
     )
     actual[["admin_code", *variables]].to_parquet(destino / "entradas_anuales.parquet", index=False)
     pd.concat(historico, ignore_index=True).to_parquet(destino / "prueba_anual.parquet", index=False)

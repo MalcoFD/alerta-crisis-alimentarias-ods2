@@ -1,5 +1,7 @@
 # Revisión de los notebooks de Machine Learning
 
+Este documento registra la revisión del 1 de diciembre. La ampliación posterior a cinco modelos de caja negra y sus nuevas métricas se documentan en [modelos y explicabilidad](../docs/modelos-y-explicabilidad.md).
+
 Revisión terminada el 1 de diciembre de 2026 sobre `main`, después de ejecutar `git fetch --prune origin` y `git pull --ff-only origin main`. La actualización avanzó de `9291783` a `0445e24`, incorporando tres commits.
 
 Los ocho notebooks se ejecutaron con el dataset original, antes y después de la revisión, en carpetas temporales separadas. Las versiones revisadas terminaron sin errores y generaron exactamente el mismo JSON completo de pronósticos que la versión original. Las tablas de entradas y predicciones históricas también son iguales. Se conservan los algoritmos, los atributos, los cortes, los umbrales y los resultados del experimento.

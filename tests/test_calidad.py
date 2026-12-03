@@ -112,6 +112,24 @@ class Calidad(unittest.TestCase):
                         self.assertLess(ronda["ultima_etiqueta_entrenamiento"], ronda["origen"])
                     self.assertEqual(e["matriz"], e["rondas"][-1]["matriz"])
                     self.assertEqual(e["filas"], e["rondas"][-1]["filas"])
+                    comparacion = e["comparacion_modelos"]
+                    self.assertEqual(len(comparacion), 6)
+                    self.assertEqual(sum(c["tipo"] == "caja_negra" for c in comparacion), 5)
+                    elegidos = [c for c in comparacion if c["seleccionado"]]
+                    self.assertEqual(len(elegidos), 1)
+                    self.assertEqual(elegidos[0]["modelo"], e["seleccion"]["modelo"])
+                    self.assertAlmostEqual(elegidos[0]["f1"], e["f1"])
+                    for candidato in comparacion:
+                        if candidato["estado"] == "evaluado":
+                            self.assertEqual(sum(candidato["matriz"].values()), e["filas"])
+                            self.assertGreaterEqual(candidato["brier"], 0)
+                            self.assertLessEqual(candidato["brier"], 1)
+                            if candidato["calibracion"]:
+                                corte = candidato["calibracion"]
+                                self.assertLess(corte["ultima_etiqueta_ajuste"], corte["origen_calibracion"])
+                                self.assertLess(
+                                    corte["ultima_etiqueta_calibracion"], e["primera_fecha_origen"]
+                                )
                 validacion = horizontes[0]["evaluacion"]["seleccion"]["validacion"]
                 self.assertEqual(len(validacion["origenes"]), 3)
                 self.assertLess(
@@ -124,6 +142,13 @@ class Calidad(unittest.TestCase):
                 self.assertEqual(analisis.status_code, 200)
                 evidencia = analisis.json()
                 self.assertEqual(len(evidencia["historico"]), 2)
+                self.assertIsNotNone(evidencia["xai"])
+                xai = evidencia["xai"]
+                self.assertEqual(len(xai["contribuciones"]), len(numericas) + 1)
+                self.assertAlmostEqual(xai["probabilidad"], distrito["probabilidad"])
+                self.assertAlmostEqual(
+                    xai["valor_base"] + sum(c["aporte"] for c in xai["contribuciones"]), xai["probabilidad"]
+                )
                 senal = evidencia["senales"][0]
                 escenario = cliente.post(
                     f"{ficha}/escenarios", json={"cambios": {senal["variable"]: senal["mediana_pais"]}}

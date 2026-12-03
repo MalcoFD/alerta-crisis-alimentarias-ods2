@@ -11,6 +11,19 @@ interface Senal {
   delta_vs_mediana: number | null;
 }
 interface Contexto {
+  xai?: {
+    metodo: string;
+    valor_base: number;
+    probabilidad: number;
+    residuo: number;
+    referencias: number;
+    alcance: string;
+    contribuciones: {
+      variable: string;
+      valor: number | string | null;
+      aporte: number;
+    }[];
+  } | null;
   senales: Senal[];
   historico: {
     date: string;
@@ -163,6 +176,71 @@ function Panel({
   }
   return (
     <>
+      {contexto.xai && (
+        <section className="panel ficha-detalle evidencia">
+          <h3>Atribuciones calculadas del modelo</h3>
+          <p>
+            {contexto.xai.metodo}. Riesgo de referencia{" "}
+            {porcentaje(contexto.xai.valor_base)}
+            {" → "}estimación del distrito{" "}
+            {porcentaje(contexto.xai.probabilidad)}. Los aportes positivos
+            aumentan la estimación respecto a la referencia; los negativos la
+            reducen.
+          </p>
+          <ul>
+            {contexto.xai.contribuciones.slice(0, 3).map((c) => (
+              <li key={c.variable}>
+                <strong>{c.variable}</strong>: {pp(c.aporte)}
+              </li>
+            ))}
+          </ul>
+          <details>
+            <summary>
+              Ver las {contexto.xai.contribuciones.length} contribuciones y su
+              reconstrucción
+            </summary>
+            <div
+              className="tabla"
+              tabIndex={0}
+              role="region"
+              aria-label="Atribuciones SHAP por variable"
+            >
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Variable</th>
+                    <th scope="col">Valor de entrada</th>
+                    <th scope="col">Contribución</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {contexto.xai.contribuciones.map((c) => (
+                    <tr key={c.variable}>
+                      <th scope="row">{c.variable}</th>
+                      <td>
+                        {c.valor === null
+                          ? "Sin dato"
+                          : typeof c.valor === "number"
+                            ? numero.format(c.valor)
+                            : c.valor}
+                      </td>
+                      <td>{pp(c.aporte)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <p>
+              Referencia: {contexto.xai.referencias} filas históricas. Residuo
+              de reconstrucción: {contexto.xai.residuo.toExponential(2)}.
+            </p>
+          </details>
+          <p>
+            {contexto.xai.alcance} Gemini utiliza esta evidencia para explicar
+            el resultado.
+          </p>
+        </section>
+      )}
       <div className="comparacion">
         <section className="panel ficha-detalle">
           <h3>Señales en febrero de 2020</h3>

@@ -106,6 +106,27 @@ with evaluacion:
     detalle = horizonte.evaluacion
     if detalle.seleccion:
         st.write(detalle.seleccion.modelo, detalle.seleccion.motivo)
+    if detalle.comparacion_modelos:
+        st.subheader("Comparación de cinco cajas negras y regresión logística")
+        st.dataframe(
+            pd.DataFrame(
+                [
+                    {
+                        "Modelo": c.modelo,
+                        "Tipo": c.tipo,
+                        "Estado": c.estado,
+                        "Seleccionado": c.seleccionado,
+                        "AP validación": c.validacion.get("average_precision") if c.validacion else None,
+                        "AP prueba": c.average_precision,
+                        "F1 prueba": c.f1,
+                        "Brier": c.brier,
+                        "Ajuste segundos": c.segundos_ajuste,
+                    }
+                    for c in detalle.comparacion_modelos
+                ]
+            ),
+            hide_index=True,
+        )
     if detalle.matriz and detalle.matriz_persistencia:
         st.dataframe(
             pd.DataFrame(

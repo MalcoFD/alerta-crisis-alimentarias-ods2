@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, FiniteFloat
 
 from .gemini import ClienteGemini
+from .xai import explicar_prediccion
 
 logger = logging.getLogger(__name__)
 VIGENCIA_CON_BUSQUEDA_S = 6 * 3600
@@ -45,6 +46,8 @@ class Analisis:
             raise ValueError("Los artefactos corresponden a rondas distintas.")
         self.modelos = bundle["modelos"]
         self.variables = bundle["variables"]
+        self.referencias_xai = bundle.get("referencias_xai", {})
+        self.cache_xai = {}
         entradas = pd.read_parquet(ruta / "entradas_anuales.parquet")
         self.entradas = entradas.assign(admin_code=entradas.admin_code.astype(str)).set_index("admin_code")
         prueba = pd.read_parquet(ruta / "prueba_anual.parquet")
@@ -83,7 +86,18 @@ class Analisis:
         historico = json.loads(
             prueba.drop(columns=["admin_code", "anios"]).to_json(orient="records", date_format="iso")
         )
-        return {"senales": senales, "historico": historico}
+        clave_xai = (distrito, horizonte)
+        with self.consulta:
+            xai = self.cache_xai.get(clave_xai)
+        if xai is None:
+            referencia = self.referencias_xai.get(horizonte)
+            if referencia is not None:
+                xai = explicar_prediccion(self.modelos[horizonte], fila, referencia, self.variables)
+                with self.consulta:
+                    if len(self.cache_xai) >= MAX_RESPUESTAS_EN_CACHE:
+                        self.cache_xai.pop(next(iter(self.cache_xai)))
+                    self.cache_xai[clave_xai] = xai
+        return {"senales": senales, "historico": historico, "xai": xai}
 
     def estimar(self, fila, horizonte):
         tabla = fila[self.variables].to_frame().T.infer_objects()
